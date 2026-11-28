@@ -1,8 +1,8 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  // Relative paths keep the extension working at GitHub Pages' /repository/ URL.
-  base: "./",
+  // The extension is hosted from this GitHub Pages project path.
+  base: "/animadversio-owlbear/",
   publicDir: "public",
   build: {
     outDir: "dist",

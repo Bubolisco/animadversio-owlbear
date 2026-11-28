@@ -58,3 +58,4 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 - Se a inicialização falhar, esta versão mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
 - Na versão 0.1.3, a tela de inicialização foi corrigida para que a extensão consiga abrir normalmente no Owlbear.
 - Na versão 0.1.4, a extensão aguarda a cena ficar pronta antes de consultar os personagens e repete automaticamente as primeiras tentativas de leitura.
+- Na versão 0.1.5, o caminho de publicação do GitHub Pages fica explícito e o endereço da extensão recebe uma versão para evitar que o Owlbear reutilize uma página antiga em cache.
