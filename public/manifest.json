@@ -1,0 +1,15 @@
+{
+  "name": "Animadversio - Apoio de Mesa",
+  "version": "0.1.0",
+  "manifest_version": 1,
+  "description": "Ficha, rolagens e carta de personagem para mesas de Animadversio.",
+  "author": "Bubô · Criado por SrBubolisco",
+  "icon": "./icon.svg",
+  "action": {
+    "title": "Animadversio",
+    "icon": "./icon.svg",
+    "popover": "./index.html",
+    "width": 520,
+    "height": 720
+  }
+}

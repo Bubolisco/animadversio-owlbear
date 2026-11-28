@@ -1,0 +1,2 @@
+[1128/115315.143:ERROR:third_party\crashpad\crashpad\util\win\registration_protocol_win.cc:136] TransactNamedPipe: Não há processo no outro extremo do pipe. (0xE9)
+[1128/115315.246:ERROR:third_party\crashpad\crashpad\util\win\registration_protocol_win.cc:136] TransactNamedPipe: Não há processo no outro extremo do pipe. (0xE9)
