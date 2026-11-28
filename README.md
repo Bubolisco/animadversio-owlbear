@@ -47,12 +47,3 @@ Com fichas autoexplicativas, mecânicas simplificadas e um compromisso com a cri
 Este projeto está no início e reúne as ferramentas de mesa planejadas para Animadversio.
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
-
-### Observações desta versão
-
-- A ficha é guardada nos metadados do Character da cena, usando o SDK do Owlbear Rodeo.
-- Os nomes de atributos e condições seguem a ficha Guardiã(o) enviada como referência. Os cálculos ainda precisam ser confirmados com as regras completas do Animadversio.
-- A rolagem inicial é 2D6 + atributo + MOD contra uma MS digitada na extensão; efeitos específicos de sucesso ainda precisam ser definidos.
-- A iniciativa e as cartas de inimigos serão acrescentadas depois de definirmos as regras e os campos próprios dessas partes.
-- A imagem WebP oficial de Animadversio é usada como ícone da extensão. As logos SVG de Animadversio e da Bubô também estão incluídas na interface.
-- Se a inicialização falhar, esta versão mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
