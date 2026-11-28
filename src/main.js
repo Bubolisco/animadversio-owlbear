@@ -20,14 +20,11 @@ const ATTRIBUTES = [
 ];
 
 const RESOURCES = [
-  ["PDA", "Pontos de ação"],
-  ["PDS", "Pontos de sobrevivência"],
-  ["VIT", "Vitalidade"],
-  ["SAN", "Sanidade"],
+  ["VIT", "Vitalidade (VIT)"],
+  ["SAN", "Sanidade (SAN)"],
   ["EXE", "Execução (EXE)"],
-  ["ENE", "Energia"],
-  ["MOB", "Mobilidade"],
-  ["TDP", "Taxa de proteção"],
+  ["ENE", "ENE/MANA"],
+  ["MOB", "Mobilidade (MOB)"],
 ];
 
 const CONDITIONS = [
@@ -43,22 +40,20 @@ const CONDITIONS = [
 ];
 
 const VISIBLE_FIELDS = [
-  ["name", "Nome do Character"],
+  ["name", "Nome do Personagem"],
   ["playerName", "Jogador responsável"],
   ["archetype", "Arquétipo"],
   ["race", "Raça"],
   ["level", "Nível"],
-  ["HDC", "HDC"],
-  ["ND", "ND"],
+  ["HDC", "Habilidade de Combate (HDC)"],
+  ["ND", "Nível de Dificuldade (ND)"],
   ["attributes", "Atributos"],
-  ["PDA", "Pontos de ação"],
-  ["PDS", "Pontos de sobrevivência"],
-  ["VIT", "Vitalidade"],
-  ["SAN", "Sanidade"],
+  ["VIT", "Vitalidade (VIT)"],
+  ["SAN", "Sanidade (SAN)"],
   ["EXE", "Execução (EXE)"],
-  ["ENE", "Energia"],
-  ["MOB", "Mobilidade"],
-  ["TDP", "Taxa de proteção"],
+  ["ENE", "ENE/MANA"],
+  ["MOB", "Mobilidade (MOB)"],
+  ["TDP", "Taxa de Proteção (TDP)"],
   ["conditions", "Condições"],
   ["mania", "Nome da mania"],
   ["phobia", "Nome da fobia"],
@@ -67,12 +62,14 @@ const VISIBLE_FIELDS = [
 ];
 
 const ACTIONS = [
-  { key: "attack", name: "Ataque", attribute: "VIG", note: "2D6 + VIG + MOD" },
-  { key: "autodefense", name: "Autodefesa", attribute: "DES", note: "2D6 + DES + MOD" },
-  { key: "help", name: "Ajuda", attribute: "IND", note: "2D6 + IND + MOD" },
-  { key: "perception", name: "Percepção", attribute: "COG", note: "2D6 + COG + MOD" },
-  { key: "conversation", name: "Conversação", attribute: "INT", note: "2D6 + INT + MOD" },
-  { key: "luck", name: "Sorte", attribute: "SOR", note: "2D6 + SOR + MOD" },
+  { key: "attack", name: "Ataque", attribute: "VIG", note: "2D6 + VIG + Modificador (MOD)" },
+  { key: "autodefense", name: "Autodefesa", attribute: "DES", note: "2D6 + DES + Modificador (MOD)" },
+  { key: "help", name: "Ajuda", attribute: "IND", note: "2D6 + IND + Modificador (MOD)" },
+  { key: "perception", name: "Percepção", attribute: "COG", note: "2D6 + COG + Modificador (MOD)" },
+  { key: "conversation", name: "Conversação", attribute: "INT", note: "2D6 + INT + Modificador (MOD)" },
+  { key: "luck", name: "Sorte", attribute: "SOR", note: "2D6 + SOR + Modificador (MOD)" },
+  { key: "keenSense", name: "Sentido Apurado", attribute: "SOR", note: "2D6 + Sorte + Modificador (MOD)" },
+  { key: "manipulation", name: "Manipulação", attribute: "SOR", note: "2D6 + Sorte + Modificador (MOD)" },
 ];
 
 const EDIT_GROUPS = [
@@ -82,7 +79,7 @@ const EDIT_GROUPS = [
   ["combat", "Perfil de combate"],
   ["equipment", "Armas e ataques"],
   ["conditions", "Condições"],
-  ["rollModifiers", "MOD de cada rolagem"],
+  ["rollModifiers", "Modificador (MOD) de cada rolagem"],
 ];
 
 const DEFAULT_SETTINGS = { playerEditableFields: [] };
@@ -95,14 +92,14 @@ const blankSheet = (name = "") => ({
   level: "1",
   actorType: "player",
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
-  resources: Object.fromEntries(RESOURCES.map(([key]) => [key, ""])),
+  resources: { ...Object.fromEntries(RESOURCES.map(([key]) => [key, ""])), TDP: "" },
   combat: { hdc: "", nd: "", exeMax: "", pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0 },
   modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
   enemyAttacks: [],
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
-  visible: ["name", "attributes", "PDA", "PDS", "VIT", "SAN", "conditions"],
+  visible: ["name", "attributes", "VIT", "SAN", "conditions"],
 });
 
 let runtime = {
@@ -148,7 +145,7 @@ function normalizeSheet(sheet = {}) {
     modifiers: { ...Object.fromEntries(ACTIONS.map((action) => [action.key, legacyModifier])), ...(sheet.modifiers || {}) },
     psychology: { ...base.psychology, ...(sheet.psychology || {}) },
     conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [],
-    visible: Array.isArray(sheet.visible) ? sheet.visible : base.visible,
+    visible: Array.isArray(sheet.visible) ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS") : base.visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons : [],
     enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
   };
@@ -257,7 +254,7 @@ function renderWeaponOptions(sheet) {
 
 function renderCombatOrder(combatants = getCombatants()) {
   const order = runtime.combatState.order || [];
-  if (!order.length) return `<div class="empty-state"><span>Sem iniciativa</span><p>O mestre pode rolar a iniciativa para todos os Characters vinculados.</p></div>`;
+  if (!order.length) return `<div class="empty-state"><span>Sem iniciativa</span><p>O mestre pode rolar a iniciativa para todos os personagens vinculados.</p></div>`;
   return `<ol class="initiative-list">${order.map((entry, index) => {
     const combatant = combatants.find((candidate) => candidate.item.id === entry.itemId);
     const name = combatant?.sheet.name || combatant?.item.name || "Personagem removido";
@@ -278,15 +275,16 @@ function getCardStats(sheet, visibleOnly = false) {
   if (sheet.actorType !== "enemy" && show("attributes")) {
     sections.push(`<section class="card-section"><h3>Atributos</h3><div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div></section>`);
   }
-  const resourceSections = RESOURCES.filter(([key]) => (sheet.actorType !== "enemy" || ["VIT", "TDP"].includes(key)) && show(key) && sheet.resources?.[key] !== "");
+  const resourceSections = RESOURCES.filter(([key]) => (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
     sections.push(`<section class="card-section"><h3>Recursos</h3><div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div></section>`);
   }
-  if (sheet.actorType !== "enemy" && show("HDC") && sheet.combat?.hdc !== "") {
-    sections.push(`<section class="card-section"><h3>Habilidade de Combate</h3><div class="resource-list"><div><span>HDC</span><strong>${htmlEscape(sheet.combat.hdc || "—")}</strong></div></div></section>`);
-  }
-  if (sheet.actorType === "enemy" && show("ND") && sheet.combat?.nd !== "") {
-    sections.push(`<section class="card-section"><h3>Nível de Dificuldade</h3><div class="resource-list"><div><span>ND</span><strong>${htmlEscape(sheet.combat.nd || "—")}</strong></div></div></section>`);
+  const combatStats = [];
+  if (sheet.actorType !== "enemy" && show("HDC") && sheet.combat?.hdc !== "") combatStats.push(["Habilidade de Combate (HDC)", sheet.combat.hdc || "—"]);
+  if (sheet.actorType === "enemy" && show("ND") && sheet.combat?.nd !== "") combatStats.push(["Nível de Dificuldade (ND)", sheet.combat.nd || "—"]);
+  if (show("TDP") && sheet.resources?.TDP !== "") combatStats.push(["Taxa de Proteção (TDP)", sheet.resources.TDP]);
+  if (combatStats.length) {
+    sections.push(`<section class="card-section"><h3>Perfil de combate</h3><div class="resource-list combat-stat-grid">${combatStats.map(([label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
   }
   if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
     sections.push(`<section class="card-section"><h3>Condições</h3><div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div></section>`);
@@ -323,7 +321,7 @@ function renderCard() {
   const item = runtime.items.find((candidate) => candidate.id === itemId);
   const record = item?.metadata?.[META_KEY];
   if (!record?.sheet) {
-    app.innerHTML = `<section class="card-empty"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><h1>Personagem sem ficha vinculada</h1><p>Vincule uma ficha Animadversio a este Character pelo painel da extensão.</p></section>`;
+    app.innerHTML = `<section class="card-empty"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><h1>Personagem sem ficha vinculada</h1><p>Vincule uma ficha Animadversio a este personagem pelo painel da extensão.</p></section>`;
     return;
   }
   const sheet = normalizeSheet(record.sheet);
@@ -346,7 +344,7 @@ function render() {
   const record = activeRecord();
   const characters = runtime.items.filter((item) => item.layer === "CHARACTER");
   const selected = characters.find((item) => item.id === runtime.selectedItemId);
-  const activeName = selected?.name || runtime.sheet.name || "Nenhum Character selecionado";
+  const activeName = selected?.name || runtime.sheet.name || "Nenhum personagem selecionado";
   const actorType = runtime.sheet.actorType;
   const isEnemy = actorType === "enemy";
   const combatants = getCombatants();
@@ -359,9 +357,9 @@ function render() {
   const status = runtime.inOwlbear
     ? `${runtime.role === "GM" ? "Mestre" : "Jogador"} · ${htmlEscape(runtime.playerName)}`
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
-  const resourceFields = RESOURCES.filter(([key]) => !isEnemy || ["VIT", "TDP"].includes(key));
+  const resourceFields = RESOURCES.filter(([key]) => !isEnemy || key === "VIT");
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
-    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "PDA", "PDS", "EXE", "ENE", "MOB"].includes(key)) return false;
+    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
     return true;
   });
@@ -386,29 +384,30 @@ function render() {
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet">
-        <div class="link-row"><div><span class="section-kicker">CHARACTER SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
+        <div class="link-row"><div><span class="section-kicker">PERSONAGEM SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label>` : ""}
         ${permissionNote}
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        <div class="form-grid identity-grid"><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label>${isEnemy ? inputField("ND (apenas inimigos)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, editGroup: "combat" }) : inputField("HDC", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, editGroup: "combat" })}${!isEnemy ? inputField("Reserva máxima de EXE", "combat.exeMax", runtime.sheet.combat.exeMax, { type: "number", min: 0, editGroup: "combat" }) : ""}</div>
+        <div class="form-grid identity-grid"><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label>${!isEnemy ? inputField("Reserva máxima de Execução (EXE)", "combat.exeMax", runtime.sheet.combat.exeMax, { type: "number", min: 0, editGroup: "combat" }) : ""}</div>
+        <div class="form-grid identity-grid combat-profile-grid">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, editGroup: "resources" })}</div>
         ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea></label>` : `<label class="field equipment-field"><span>Armas (uma linha: nome | dano | explicação)</span><textarea data-field="weaponsText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(weaponText)}</textarea></label>`}
         ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", editGroup: "attributes" })).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
-        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(`${label} (${key})`, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources" })).join("")}</div>
+        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources" })).join("")}</div>
         <div class="section-heading"><div><span class="section-kicker">ESTADO</span><h2>Condições</h2></div></div>
         <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
-        <div class="section-heading"><div><span class="section-kicker">CARTA DO CHARACTER</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
+        <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
         <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
         ${permissionPanel}
         <div class="bottom-pad"></div>
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
-        <div class="target-roll-panel"><label class="field"><span>MS / alvo</span><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></label><label class="field"><span>Dados do MS</span><select id="target-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(count) === String(runtime.targetDice) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label><label class="field"><span>MOD do MS</span><input id="target-modifier" type="number" value="${htmlEscape(runtime.targetModifier)}" /></label><button class="button secondary" id="roll-target">Rolar MS alvo</button></div>
-        <p class="subtle">Role o MS com 1D6 a 6D6 + MOD, ou digite um valor. Cada ação rola 2D6 + atributo + seu MOD específico.</p>
-        <div class="roll-modifier-grid">${ACTIONS.map((action) => inputField(`MOD · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })).join("")}</div>
+        <div class="target-roll-panel"><label class="field"><span>Margem de Sucesso (MS) / alvo</span><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></label><label class="field"><span>Dados da MS</span><select id="target-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(count) === String(runtime.targetDice) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label><label class="field"><span>Modificador (MOD) da MS</span><input id="target-modifier" type="number" value="${htmlEscape(runtime.targetModifier)}" /></label><button class="button secondary" id="roll-target">Rolar Margem de Sucesso</button></div>
+        <p class="subtle">Sorteie a Margem de Sucesso (MS) com 1D6 a 6D6 + Modificador (MOD), ou digite um valor. Cada ação rola 2D6 + atributo + seu modificador específico.</p>
+        <div class="roll-modifier-grid">${ACTIONS.map((action) => inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })).join("")}</div>
         <div class="roll-grid">${ACTIONS.map((action, index) => `<button class="roll-button" data-roll="${index}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>`).join("")}</div>
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar</button></div>
         <div class="roll-results" id="roll-results">${renderRollList()}</div>
@@ -419,16 +418,16 @@ function render() {
         <div class="combat-controls"><button class="button secondary" id="start-combat" ${runtime.role === "GM" ? "" : "disabled"}>Rolar iniciativa de todos</button><button class="button secondary" id="next-turn" ${runtime.role === "GM" ? "" : "disabled"}>Encerrar turno / próxima rodada</button></div>
         ${runtime.role !== "GM" ? `<p class="subtle">O mestre controla a iniciativa e avança os turnos. Ações individuais podem ser roladas abaixo.</p>` : ""}
         <div class="section-heading"><div><span class="section-kicker">AÇÃO DO TURNO</span><h2>Resolver ação</h2></div></div>
-        ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois Characters e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action"><option value="attack">Ataque</option><option value="help">Ajuda</option>${combatActor?.sheet.actorType === "enemy" ? `<option value="enemy-attack">Ataque inimigo (alvo tenta Autodefesa)</option>` : ""}</select></label><label class="field"><span>Arma / ataque</span><select id="combat-weapon">${renderWeaponOptions(combatActor?.sheet)}</select></label><label class="field"><span>MS aleatório: quantidade de D6 para Ajuda</span><select id="help-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}">${count}D6</option>`).join("")}</select></label><label class="field"><span>Efeito da Ajuda</span><select id="help-effect"><option value="protect">Proteção: reduz próximo dano em 1D6</option><option value="heal">Cura: recupera 1D6 VIT</option><option value="support">Apoio: reduz ND do inimigo em 1</option></select></label></div><div class="combat-controls"><button class="button primary" id="resolve-action">Rolar e resolver ação</button></div>`}
+        ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action"><option value="attack">Ataque</option><option value="help">Ajuda</option>${combatActor?.sheet.actorType === "enemy" ? `<option value="enemy-attack">Ataque inimigo (alvo tenta Autodefesa)</option>` : ""}</select></label><label class="field"><span>Arma / ataque</span><select id="combat-weapon">${renderWeaponOptions(combatActor?.sheet)}</select></label><label class="field"><span>MS aleatório: quantidade de D6 para Ajuda</span><select id="help-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}">${count}D6</option>`).join("")}</select></label><label class="field"><span>Efeito da Ajuda</span><select id="help-effect"><option value="protect">Proteção: reduz próximo dano em 1D6</option><option value="heal">Cura: recupera 1D6 VIT</option><option value="support">Apoio: reduz nível de dificuldade do inimigo em 1</option></select></label></div><div class="combat-controls"><button class="button primary" id="resolve-action">Rolar e resolver ação</button></div>`}
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Registro do combate</h2></div></div>
         <div class="combat-log">${renderCombatLog()}</div>
       </section>
       <section class="tab-panel ${runtime.openTab === "card" ? "active" : ""}" data-panel="card">
-        <div class="section-heading"><div><span class="section-kicker">PRÉVIA</span><h2>Carta no Character</h2></div></div>
-        <p class="subtle">Selecione um Character na cena e use o botão “Vincular selecionado”. Depois, o menu do próprio Character abre esta carta durante o jogo.</p>
+        <div class="section-heading"><div><span class="section-kicker">PRÉVIA</span><h2>Carta do personagem</h2></div></div>
+        <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.1</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.2</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -441,8 +440,8 @@ function renderRollList() {
     const dice = Array.isArray(roll.dice) ? roll.dice.join(" + ") : [roll.die1, roll.die2].filter((value) => value !== undefined).join(" + ");
     const attribute = roll.attributeName ? ` + ${roll.attributeName} ${roll.attributeValue}` : roll.attributeValue !== undefined ? ` + ${roll.attributeValue}` : "";
     const modifierValue = Number(roll.modifier) || 0;
-    const modifier = modifierValue ? ` ${modifierValue > 0 ? "+" : "−"} MOD ${Math.abs(modifierValue)}` : "";
-    const result = roll.isTargetRoll ? `MS sorteada: ${roll.total}` : roll.success ? `Sucesso · MS ${roll.target}` : `Abaixo do MS ${roll.target}`;
+    const modifier = modifierValue ? ` ${modifierValue > 0 ? "+" : "−"} Modificador (MOD) ${Math.abs(modifierValue)}` : "";
+    const result = roll.isTargetRoll ? `Margem de Sucesso (MS) sorteada: ${roll.total}` : roll.success ? `Sucesso · Margem de Sucesso (MS) ${roll.target}` : `Abaixo da Margem de Sucesso (MS) ${roll.target}`;
     return `<article class="roll-result ${roll.isTargetRoll ? "neutral" : roll.success ? "success" : "failure"}"><div><strong>${htmlEscape(roll.characterName)} · ${htmlEscape(roll.action)}</strong><small>${htmlEscape(roll.playerName)} · ${htmlEscape(roll.time)}</small></div><div class="roll-total"><span>${htmlEscape(dice)}${htmlEscape(attribute)}${htmlEscape(modifier)}</span><strong>${htmlEscape(roll.total)}</strong><small>${htmlEscape(result)}</small></div></article>`;
   }).join("");
 }
@@ -685,7 +684,7 @@ function applyCharacterLabel(item, sheet) {
   if (!item.metadata[LABEL_KEY]) {
     item.metadata[LABEL_KEY] = { text: item.text || null, textItemType: item.textItemType || null };
   }
-  const label = characterLabelText(sheet);
+  const label = characterLabelText(sheet, item.name);
   const labelImage = buildImage(item.image, item.grid)
     .plainText(label)
     .textItemType("LABEL")
@@ -707,14 +706,20 @@ function applyCharacterLabel(item, sheet) {
   item.textItemType = labelImage.textItemType;
 }
 
-function characterLabelText(sheet) {
+function characterLabelText(sheet, fallbackName = "") {
+  const name = sheet.name || fallbackName || "Personagem";
   const vit = sheet.resources?.VIT;
-  const san = sheet.actorType === "enemy" ? "" : sheet.resources?.SAN;
-  return [`VIT ${vit === "" || vit === undefined ? "—" : vit}`, ...(san === "" || san === undefined ? [] : [`SAN ${san}`])].join(" · ");
+  const san = sheet.actorType === "enemy" ? null : sheet.resources?.SAN;
+  return [
+    name,
+    `VIT ${vit === "" || vit === undefined ? "—" : vit}`,
+    ...(sheet.actorType === "enemy" ? [] : [`SAN ${san === "" || san === undefined ? "—" : san}`]),
+  ].join(" · ");
 }
 
 async function ensureCharacterLabel(item, sheet) {
-  if (item?.type !== "IMAGE" || item.text?.plainText === characterLabelText(sheet) && item.textItemType === "LABEL") return;
+  const expectedLabel = characterLabelText(sheet, item?.name);
+  if (item?.type !== "IMAGE" || item.text?.plainText === expectedLabel && item.textItemType === "LABEL") return;
   try {
     await OBR.scene.items.updateItems([item], (items) => {
       for (const character of items) applyCharacterLabel(character, sheet);
@@ -754,19 +759,19 @@ async function waitForSceneReady() {
 
 async function linkSelectedCharacter() {
   if (!runtime.inOwlbear) {
-    runtime.notice = "O vínculo com Character só fica disponível dentro de uma sala do Owlbear Rodeo.";
+    runtime.notice = "O vínculo com personagem só fica disponível dentro de uma sala do Owlbear Rodeo.";
     render();
     return;
   }
   const selection = await OBR.player.getSelection();
   if (!selection?.length) {
-    runtime.notice = "Selecione um Character na cena antes de vincular a ficha.";
+    runtime.notice = "Selecione um personagem na cena antes de vincular a ficha.";
     render();
     return;
   }
   const item = runtime.items.find((candidate) => candidate.id === selection[0]);
   if (!item || item.layer !== "CHARACTER") {
-    runtime.notice = "A seleção atual não é um Character. Clique no token de personagem e tente novamente.";
+    runtime.notice = "A seleção atual não é um personagem. Clique no token e tente novamente.";
     render();
     return;
   }
@@ -810,12 +815,12 @@ async function activateCharacter(item, forceLink = false) {
       }
     });
     await refreshItems();
-    runtime.notice = `Ficha nova criada e vinculada a “${item.name || "Character"}”. Escolha o tipo de ficha e preencha os dados.`;
+    runtime.notice = `Ficha nova criada e vinculada a “${item.name || "personagem"}”. Escolha o tipo de ficha e preencha os dados.`;
     await ensureCharacterLabel(runtime.items.find((candidate) => candidate.id === item.id), runtime.sheet);
   } else {
     runtime.record = null;
     runtime.sheet = blankSheet(item.name || "");
-    runtime.notice = "Este Character ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
+    runtime.notice = "Este personagem ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
   }
   render();
 }
@@ -896,7 +901,7 @@ async function startCombatRound() {
   if (runtime.role !== "GM" || !runtime.inOwlbear) return;
   const combatants = getCombatants();
   if (!combatants.length) {
-    runtime.notice = "Vincule Characters e preencha HDC ou ND antes de rolar a iniciativa.";
+    runtime.notice = "Vincule os personagens e preencha a Habilidade de Combate (HDC) ou o Nível de Dificuldade (ND) antes de rolar a iniciativa.";
     render();
     return;
   }
@@ -905,7 +910,7 @@ async function startCombatRound() {
     return value === "" || value === null || value === undefined || !Number.isFinite(Number(value));
   });
   if (missingInitiative.length) {
-    runtime.notice = `Preencha ${missingInitiative.map(({ sheet, item }) => `${sheet.actorType === "enemy" ? "ND" : "HDC"} de ${sheet.name || item.name}`).join(", ")} antes de rolar a iniciativa.`;
+    runtime.notice = `Preencha ${missingInitiative.map(({ sheet, item }) => `${sheet.actorType === "enemy" ? "Nível de Dificuldade (ND)" : "Habilidade de Combate (HDC)"} de ${sheet.name || item.name}`).join(", ")} antes de rolar a iniciativa.`;
     render();
     return;
   }
@@ -1054,7 +1059,7 @@ async function resolveCombatAction() {
 
 function currentMS(enemy) {
   const baseND = Number(enemy.sheet.combat.nd);
-  if (!Number.isFinite(baseND) || baseND <= 0) throw new Error("Preencha o ND do inimigo na aba Ficha para calcular a MS (ND × 3).");
+  if (!Number.isFinite(baseND) || baseND <= 0) throw new Error("Preencha o Nível de Dificuldade (ND) do inimigo na aba Ficha para calcular a Margem de Sucesso (MS = ND × 3).");
   const reduction = Number(enemy.sheet.combat.pendingND) || 0;
   return Math.max(0, baseND - reduction) * 3;
 }
@@ -1068,7 +1073,7 @@ function rollActionCheck(combatant, attribute, target, modifierKey) {
 }
 
 async function resolveAutodefense(actor, target, state) {
-  if (actor.sheet.actorType === "enemy" || target.sheet.actorType !== "enemy") throw new Error("Autodefesa usa Destreza contra a MS de um inimigo.");
+  if (actor.sheet.actorType === "enemy" || target.sheet.actorType !== "enemy") throw new Error("Autodefesa usa Destreza contra a Margem de Sucesso (MS) de um inimigo.");
   const ms = currentMS(target);
   const paid = await spendExe(actor, 2, state);
   if (!paid) return false;
@@ -1078,7 +1083,7 @@ async function resolveAutodefense(actor, target, state) {
   }
   const check = rollActionCheck(actor, "DES", ms, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
-  combatLog(state, `${actor.sheet.name || actor.item.name} escolhe ${story} e faz Autodefesa: 2D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + MOD ${check.modifier} = ${check.total} contra MS ${ms}: ${check.success ? "sucesso" : "falha"}.`);
+  combatLog(state, `${actor.sheet.name || actor.item.name} escolhe ${story} e faz Autodefesa: 2D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra Margem de Sucesso (MS) ${ms}: ${check.success ? "sucesso" : "falha"}.`);
   if (check.success) applyDefenseBonuses(actor, check, state, Number(state.round) + (state.order?.[state.currentIndex]?.itemId === actor.item.id ? 1 : 0));
   await saveSheetForItem(actor.item.id, actor.sheet);
 }
@@ -1110,7 +1115,7 @@ async function resolvePlayerAttack(actor, target, state) {
     await saveSheetForItem(target.item.id, target.sheet);
   }
   const check = rollActionCheck(actor, "VIG", ms, "attack");
-  combatLog(state, `${actor.sheet.name || actor.item.name} ataca ${target.sheet.name || target.item.name}: 2D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + MOD ${check.modifier} = ${check.total} contra MS ${ms}: ${check.success ? "acerto" : "errou"}.`);
+  combatLog(state, `${actor.sheet.name || actor.item.name} ataca ${target.sheet.name || target.item.name}: 2D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra Margem de Sucesso (MS) ${ms}: ${check.success ? "acerto" : "errou"}.`);
   if (!check.success) return;
   const weaponIndex = Number(document.querySelector("#combat-weapon")?.value) || 0;
   const weapon = actor.sheet.weapons[weaponIndex] || { name: "Dano manual", damage: "1D6" };
@@ -1119,7 +1124,7 @@ async function resolvePlayerAttack(actor, target, state) {
   const modifier = Number(actor.sheet.modifiers?.attack) || 0;
   const protection = Math.max(0, (Number(target.sheet.resources.TDP) || 0) - (Number(target.sheet.combat.pendingTDP) || 0) + (Number(target.sheet.combat.bonusTDP) || 0) + (Number(target.sheet.combat.pendingReduction) || 0));
   let finalDamage = Math.max(0, damage.total + modifier - protection);
-  let description = `${weapon.name}: ${damage.detail} (${damage.total}) + MOD ${modifier} − TDP ${protection}`;
+  let description = `${weapon.name}: ${damage.detail} (${damage.total}) + Modificador (MOD) ${modifier} − TDP ${protection}`;
   const pendingDamage = Number(actor.sheet.combat.pendingDamage) || 0;
   if (pendingDamage) {
     finalDamage += pendingDamage;
@@ -1147,7 +1152,7 @@ async function resolvePlayerAttack(actor, target, state) {
   }
   if (location === 3 || location === 4) {
     target.sheet.combat.pendingND = Math.max(1, Number(target.sheet.combat.pendingND) || 0);
-    description += "; braço: ND reduzido em 1 no próximo ataque recebido";
+    description += "; braço: Nível de Dificuldade (ND) reduzido em 1 no próximo ataque recebido";
   }
   if (location === 5 || location === 6) {
     target.sheet.combat.pendingSkip = Math.max(1, Number(target.sheet.combat.pendingSkip) || 0);
@@ -1175,7 +1180,7 @@ async function resolveEnemyAttack(actor, target, state) {
   }
   const defense = rollActionCheck(target, "DES", ms, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
-  combatLog(state, `${actor.sheet.name || actor.item.name} usa ${attack.name} (${attack.damage}). ${target.sheet.name || target.item.name} escolhe ${story} e tenta Autodefesa: 2D6 (${defense.dice.dice.join("+")}) + DES ${defense.attributeValue} + MOD ${defense.modifier} = ${defense.total} contra MS ${ms}: ${defense.success ? "evitou o ataque" : "falhou"}.`);
+  combatLog(state, `${actor.sheet.name || actor.item.name} usa ${attack.name} (${attack.damage}). ${target.sheet.name || target.item.name} escolhe ${story} e tenta Autodefesa: 2D6 (${defense.dice.dice.join("+")}) + DES ${defense.attributeValue} + Modificador (MOD) ${defense.modifier} = ${defense.total} contra Margem de Sucesso (MS) ${ms}: ${defense.success ? "evitou o ataque" : "falhou"}.`);
   if (defense.success) {
     applyDefenseBonuses(target, defense, state, Number(state.round));
     await saveSheetForItem(target.item.id, target.sheet);
@@ -1186,7 +1191,7 @@ async function resolveEnemyAttack(actor, target, state) {
   const modifier = Number(actor.sheet.modifiers?.attack) || 0;
   const protection = Math.max(0, (Number(target.sheet.resources.TDP) || 0) - (Number(target.sheet.combat.pendingTDP) || 0) + (Number(target.sheet.combat.bonusTDP) || 0) + (Number(target.sheet.combat.pendingReduction) || 0));
   let finalDamage = Math.max(0, damage.total + modifier - protection);
-  let detail = `${damage.detail} (${damage.total}) + MOD ${modifier} − TDP ${protection}`;
+  let detail = `${damage.detail} (${damage.total}) + Modificador (MOD) ${modifier} − TDP ${protection}`;
   target.sheet.combat.pendingTDP = 0;
   target.sheet.combat.bonusTDP = 0;
   target.sheet.combat.pendingReduction = 0;
@@ -1222,7 +1227,7 @@ async function resolveHelp(actor, target, state) {
   const attributeValue = Number(actor.sheet.attributes.IND) || 0;
   const modifier = Number(actor.sheet.modifiers?.help) || 0;
   const total = dice.total + attributeValue + modifier;
-  combatLog(state, `${actor.sheet.name || actor.item.name} tenta Ajuda: 2D6 (${dice.dice.join("+")}) + IND ${attributeValue} + MOD ${modifier} = ${total}; MS aleatória ${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}: ${total >= msRoll.total ? "sucesso" : "falhou"}.`);
+  combatLog(state, `${actor.sheet.name || actor.item.name} tenta Ajuda: 2D6 (${dice.dice.join("+")}) + IND ${attributeValue} + Modificador (MOD) ${modifier} = ${total}; Margem de Sucesso (MS) aleatória ${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}: ${total >= msRoll.total ? "sucesso" : "falhou"}.`);
   if (total < msRoll.total) return;
   if (effect === "heal") {
     const healing = rollDice(1).total;
@@ -1230,7 +1235,7 @@ async function resolveHelp(actor, target, state) {
     combatLog(state, `${target.sheet.name || target.item.name} recuperou ${healing} VIT.`);
   } else if (effect === "support") {
     target.sheet.combat.pendingND = Math.max(1, Number(target.sheet.combat.pendingND) || 0);
-    combatLog(state, `${target.sheet.name || target.item.name} fica com ND reduzido em 1 para o próximo ataque recebido.`);
+    combatLog(state, `${target.sheet.name || target.item.name} fica com o Nível de Dificuldade (ND) reduzido em 1 para o próximo ataque recebido.`);
   } else {
     const reduction = rollDice(1).total;
     target.sheet.combat.pendingReduction = (Number(target.sheet.combat.pendingReduction) || 0) + reduction;
@@ -1297,7 +1302,7 @@ async function performTargetRoll() {
     modifier,
     total,
     isTargetRoll: true,
-    action: "MS alvo",
+    action: "Margem de Sucesso (MS) alvo",
     characterName: runtime.sheet.name || "Mestre",
     playerName: runtime.playerName,
     time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
@@ -1371,7 +1376,7 @@ async function setupOwlbear() {
     try {
       try { await OBR.contextMenu.remove(`${EXTENSION_ID}/character-menu`); } catch { /* remove o menu da versão anterior */ }
       const menuEntries = [
-        { key: "card", label: "Abrir ficha Animadversio", mode: "card", role: ["GM", "PLAYER"] },
+      { key: "card", label: "Abrir ficha de Personagem", mode: "card", role: ["GM", "PLAYER"] },
         { key: "roll", label: "Rolar Dados", action: "roll", role: ["GM", "PLAYER"] },
         { key: "initiative", label: "Rolar Iniciativa", action: "initiative", role: ["GM"] },
         { key: "attack", label: "Efetuar ataque", action: "attack", role: ["GM", "PLAYER"] },
@@ -1402,7 +1407,7 @@ async function setupOwlbear() {
       }
     } catch (error) {
       console.warn("O menu das cartas não pôde ser preparado", error);
-      runtime.notice = "A ficha abriu, mas as opções do menu do Character não puderam ser preparadas.";
+      runtime.notice = "A ficha abriu, mas as opções do menu do personagem não puderam ser preparadas.";
     }
   }
 
