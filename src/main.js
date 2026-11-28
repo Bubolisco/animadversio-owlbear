@@ -68,6 +68,8 @@ const VISIBLE_FIELDS = [
   ["inventory", "Inventário"],
   ["background", "Antecedentes"],
   ["description", "Descrição"],
+  ["spells", "Feitiços"],
+  ["abilities", "Habilidades"],
 ];
 
 const ACTIONS = [
@@ -90,6 +92,8 @@ const EDIT_GROUPS = [
   ["inventory", "Inventário"],
   ["background", "Antecedentes"],
   ["description", "Descrição"],
+  ["spells", "Feitiços"],
+  ["abilities", "Habilidades"],
   ["conditions", "Condições"],
   ["rollModifiers", "Modificador (MOD) de cada rolagem"],
 ];
@@ -112,6 +116,8 @@ const blankSheet = (name = "") => ({
   inventory: "",
   background: "",
   description: "",
+  spells: [],
+  abilities: [],
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
   visible: ["name", "attributes", "VIT", "SAN", "conditions"],
@@ -167,6 +173,15 @@ function normalizeSheet(sheet = {}) {
     inventory: typeof sheet.inventory === "string" ? sheet.inventory : "",
     background: typeof sheet.background === "string" ? sheet.background : "",
     description: typeof sheet.description === "string" ? sheet.description : "",
+    spells: Array.isArray(sheet.spells) ? sheet.spells.map((spell) => ({
+      name: "", category: "Básico", level: "1", mal: "0", ene: "0", san: "0",
+      description: "", range: "", object: "", damage: "",
+      ...(spell && typeof spell === "object" ? spell : {}),
+    })) : [],
+    abilities: Array.isArray(sheet.abilities) ? sheet.abilities.map((ability) => ({
+      name: "", type: "Ativa", hab: "", test: "", description: "", effect: "", owned: true,
+      ...(ability && typeof ability === "object" ? ability : {}),
+    })) : [],
   };
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
   return normalized;
@@ -271,6 +286,46 @@ function renderWeaponOptions(sheet) {
   return entries.map((entry, index) => `<option value="${index}">${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}</option>`).join("");
 }
 
+function renderSpellEditor(sheet, record) {
+  const editable = canEditField("spells", record);
+  if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
+  return `<div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
+    <div class="entry-editor-grid spell-entry-heading">
+      <label class="field"><span>Nome do feitiço</span><input data-spell-field="name" data-spell-index="${index}" value="${htmlEscape(spell.name)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Categoria</span><select data-spell-field="category" data-spell-index="${index}" ${editable ? "" : "disabled"}>${["Básico", "Forte", "Épico"].map((category) => `<option value="${category}" ${spell.category === category ? "selected" : ""}>${category}</option>`).join("")}</select></label>
+      <label class="field"><span>Nível</span><input type="number" min="1" data-spell-field="level" data-spell-index="${index}" value="${htmlEscape(spell.level)}" ${editable ? "" : "disabled"} /></label>
+    </div>
+    <div class="entry-editor-grid spell-cost-grid">
+      <label class="field"><span>Custo de Maldição (MAL)</span><input type="number" min="0" data-spell-field="mal" data-spell-index="${index}" value="${htmlEscape(spell.mal)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Custo de Energia (ENE)</span><input type="number" min="0" data-spell-field="ene" data-spell-index="${index}" value="${htmlEscape(spell.ene)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Custo de Sanidade (SAN)</span><input type="number" min="0" data-spell-field="san" data-spell-index="${index}" value="${htmlEscape(spell.san)}" ${editable ? "" : "disabled"} /></label>
+    </div>
+    <label class="field narrative-field"><span>Descrição e regra</span><textarea data-spell-field="description" data-spell-index="${index}" ${editable ? "" : "disabled"} placeholder="Como o feitiço funciona?">${htmlEscape(spell.description)}</textarea></label>
+    <div class="entry-editor-grid spell-detail-grid">
+      <label class="field"><span>Alcance</span><input data-spell-field="range" data-spell-index="${index}" value="${htmlEscape(spell.range)}" ${editable ? "" : "disabled"} placeholder="Ex.: Médio" /></label>
+      <label class="field"><span>Objeto / alvo</span><input data-spell-field="object" data-spell-index="${index}" value="${htmlEscape(spell.object)}" ${editable ? "" : "disabled"} placeholder="Ex.: Artefato" /></label>
+      <label class="field"><span>Dano / efeito</span><input data-spell-field="damage" data-spell-index="${index}" value="${htmlEscape(spell.damage)}" ${editable ? "" : "disabled"} placeholder="Ex.: 2D6" /></label>
+    </div>
+    <div class="entry-editor-actions"><button class="text-button" data-remove-spell="${index}" ${editable ? "" : "disabled"}>Remover feitiço</button></div>
+  </article>`).join("")}</div>`;
+}
+
+function renderAbilityEditor(sheet, record) {
+  const editable = canEditField("abilities", record);
+  if (!sheet.abilities.length) return `<div class="empty-state"><span>Nenhuma habilidade cadastrada</span><p>Registre habilidades passivas ou ativas e seus testes e efeitos.</p></div>`;
+  return `<div class="entry-editor-list">${sheet.abilities.map((ability, index) => `<article class="sheet-entry-editor">
+    <div class="entry-editor-grid ability-entry-heading">
+      <label class="field"><span>Nome da habilidade</span><input data-ability-field="name" data-ability-index="${index}" value="${htmlEscape(ability.name)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Tipo</span><select data-ability-field="type" data-ability-index="${index}" ${editable ? "" : "disabled"}>${["Passiva", "Ativa"].map((type) => `<option value="${type}" ${ability.type === type ? "selected" : ""}>${type}</option>`).join("")}</select></label>
+      <label class="field"><span>Habilidade (HAB)</span><input type="number" min="0" data-ability-field="hab" data-ability-index="${index}" value="${htmlEscape(ability.hab)}" ${editable ? "" : "disabled"} /></label>
+    </div>
+    <label class="field"><span>Teste / condição</span><input data-ability-field="test" data-ability-index="${index}" value="${htmlEscape(ability.test)}" ${editable ? "" : "disabled"} placeholder="Ex.: 2D6 + COG + MOD ≥ MS aleatório" /></label>
+    <label class="field narrative-field"><span>Descrição</span><textarea data-ability-field="description" data-ability-index="${index}" ${editable ? "" : "disabled"} placeholder="Descreva o que a habilidade permite fazer.">${htmlEscape(ability.description)}</textarea></label>
+    <label class="field narrative-field"><span>Bônus / efeito</span><textarea data-ability-field="effect" data-ability-index="${index}" ${editable ? "" : "disabled"} placeholder="Registre o resultado, bônus ou custo da habilidade.">${htmlEscape(ability.effect)}</textarea></label>
+    <div class="entry-editor-actions"><label class="check-line"><input type="checkbox" data-ability-field="owned" data-ability-index="${index}" ${ability.owned ? "checked" : ""} ${editable ? "" : "disabled"} /><span>Adquirida</span></label><button class="text-button" data-remove-ability="${index}" ${editable ? "" : "disabled"}>Remover habilidade</button></div>
+  </article>`).join("")}</div>`;
+}
+
 function renderCombatOrder(combatants = getCombatants()) {
   const order = runtime.combatState.order || [];
   if (!order.length) return `<div class="empty-state"><span>Sem iniciativa</span><p>O mestre pode rolar a iniciativa para todos os personagens vinculados.</p></div>`;
@@ -319,10 +374,16 @@ function getCardStats(sheet, visibleOnly = false) {
     sections.push(`<section class="card-section"><h3>Inventário</h3><ul class="card-inventory-list">${inventoryItems.map((item) => `<li>${htmlEscape(item)}</li>`).join("")}</ul></section>`);
   }
   if (show("background") && sheet.background?.trim()) {
-    sections.push(`<section class="card-section"><h3>Antecedentes</h3><p class="card-note-text">${htmlEscape(sheet.background)}</p></section>`);
+    sections.push(`<details class="card-section card-collapsible"><summary>Antecedentes</summary><p class="card-note-text">${htmlEscape(sheet.background)}</p></details>`);
   }
   if (show("description") && sheet.description?.trim()) {
-    sections.push(`<section class="card-section"><h3>Descrição</h3><p class="card-note-text">${htmlEscape(sheet.description)}</p></section>`);
+    sections.push(`<details class="card-section card-collapsible"><summary>Descrição</summary><p class="card-note-text">${htmlEscape(sheet.description)}</p></details>`);
+  }
+  if (show("spells") && sheet.spells?.length) {
+    sections.push(`<section class="card-section"><h3>Feitiços</h3><div class="card-entry-list">${sheet.spells.map((spell) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(spell.name || "Feitiço sem nome")}</strong><span class="chip">${htmlEscape(spell.category || "Básico")} · Nível ${htmlEscape(spell.level || "1")}</span></div><small class="card-entry-costs">MAL ${htmlEscape(spell.mal || "0")} · ENE ${htmlEscape(spell.ene || "0")} · SAN ${htmlEscape(spell.san || "0")}</small>${spell.description ? `<p>${htmlEscape(spell.description)}</p>` : ""}${[spell.range && `Alcance: ${spell.range}`, spell.object && `Objeto / alvo: ${spell.object}`, spell.damage && `Dano / efeito: ${spell.damage}`].filter(Boolean).map((detail) => `<small>${htmlEscape(detail)}</small>`).join("")}</article>`).join("")}</div></section>`);
+  }
+  if (show("abilities") && sheet.abilities?.length) {
+    sections.push(`<section class="card-section"><h3>Habilidades</h3><div class="card-entry-list">${sheet.abilities.map((ability) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(ability.name || "Habilidade sem nome")}</strong><span class="chip">${htmlEscape(ability.type || "Ativa")}${ability.hab !== "" ? ` · HAB ${htmlEscape(ability.hab)}` : ""}</span></div>${ability.owned ? `<small class="card-entry-costs">Adquirida</small>` : ""}${ability.test ? `<small>Teste: ${htmlEscape(ability.test)}</small>` : ""}${ability.description ? `<p>${htmlEscape(ability.description)}</p>` : ""}${ability.effect ? `<p><strong>Efeito:</strong> ${htmlEscape(ability.effect)}</p>` : ""}</article>`).join("")}</div></section>`);
   }
   const equipment = sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || [];
   if (show("weapons") && equipment.length) {
@@ -416,7 +477,7 @@ function render() {
         <div class="link-row"><div><span class="section-kicker">PERSONAGEM SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label>` : ""}
         ${permissionNote}
-        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button></div>
+        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button></div>
         <div class="sheet-subpanel ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-panel="data">
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
@@ -447,6 +508,16 @@ function render() {
           <div class="section-heading"><div><span class="section-kicker">APARÊNCIA E PERSONALIDADE</span><h2>Descrição</h2></div><span class="tiny-note">Salvamento automático</span></div>
           <label class="field narrative-field"><span>Descrição do personagem</span><textarea data-field="description" data-edit-group="description" ${canEditField("description", record) ? "" : "disabled"} placeholder="Descreva a aparência, a personalidade ou outras características.">${htmlEscape(runtime.sheet.description)}</textarea></label>
         </div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-panel="spells">
+          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><h2>Feitiços</h2></div><button class="button secondary" id="add-spell" ${canEditField("spells", record) ? "" : "disabled"}>Adicionar feitiço</button></div>
+          <p class="subtle">Cadastre nome, categoria, nível, custos e os detalhes de cada feitiço. O Mestre decide quais aparecem na carta.</p>
+          ${renderSpellEditor(runtime.sheet, record)}
+        </div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-panel="abilities">
+          <div class="section-heading"><div><span class="section-kicker">TÉCNICAS E TALENTOS</span><h2>Habilidades</h2></div><button class="button secondary" id="add-ability" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar habilidade</button></div>
+          <p class="subtle">Registre habilidades passivas ou ativas, o valor de HAB, o teste necessário e o efeito. O Mestre escolhe quais aparecem na carta.</p>
+          ${renderAbilityEditor(runtime.sheet, record)}
+        </div>
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
@@ -472,7 +543,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.5</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.7</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -547,6 +618,53 @@ function bindEvents() {
     else if (key) runtime.sheet[group][key] = input.value;
     else runtime.sheet[group] = input.value;
     scheduleSave();
+  }));
+
+  document.querySelectorAll("[data-spell-field]").forEach((input) => {
+    const eventName = input.tagName === "SELECT" || input.type === "checkbox" ? "change" : "input";
+    input.addEventListener(eventName, () => {
+      if (!canEditField("spells")) { render(); return; }
+      const spell = runtime.sheet.spells[Number(input.dataset.spellIndex)];
+      if (!spell) return;
+      spell[input.dataset.spellField] = input.type === "checkbox" ? input.checked : input.value;
+      scheduleSave();
+    });
+  });
+  document.querySelectorAll("[data-ability-field]").forEach((input) => {
+    const eventName = input.tagName === "SELECT" || input.type === "checkbox" ? "change" : "input";
+    input.addEventListener(eventName, () => {
+      if (!canEditField("abilities")) { render(); return; }
+      const ability = runtime.sheet.abilities[Number(input.dataset.abilityIndex)];
+      if (!ability) return;
+      ability[input.dataset.abilityField] = input.type === "checkbox" ? input.checked : input.value;
+      scheduleSave();
+    });
+  });
+  document.querySelector("#add-spell")?.addEventListener("click", () => {
+    if (!canEditField("spells")) return;
+    runtime.sheet.spells.push({ name: "", category: "Básico", level: "1", mal: "0", ene: "0", san: "0", description: "", range: "", object: "", damage: "" });
+    runtime.sheetSection = "spells";
+    scheduleSave();
+    render();
+  });
+  document.querySelectorAll("[data-remove-spell]").forEach((button) => button.addEventListener("click", () => {
+    if (!canEditField("spells")) return;
+    runtime.sheet.spells.splice(Number(button.dataset.removeSpell), 1);
+    scheduleSave();
+    render();
+  }));
+  document.querySelector("#add-ability")?.addEventListener("click", () => {
+    if (!canEditField("abilities")) return;
+    runtime.sheet.abilities.push({ name: "", type: "Ativa", hab: "", test: "", description: "", effect: "", owned: true });
+    runtime.sheetSection = "abilities";
+    scheduleSave();
+    render();
+  });
+  document.querySelectorAll("[data-remove-ability]").forEach((button) => button.addEventListener("click", () => {
+    if (!canEditField("abilities")) return;
+    runtime.sheet.abilities.splice(Number(button.dataset.removeAbility), 1);
+    scheduleSave();
+    render();
   }));
 
   document.querySelectorAll("[data-condition]").forEach((input) => input.addEventListener("change", () => {

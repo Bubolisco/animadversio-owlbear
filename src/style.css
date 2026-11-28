@@ -118,6 +118,9 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .card-tags { display: flex; gap: 6px; margin-top: 12px; }
 .card-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid #4a3e33; }
 .card-section h3 { margin: 0 0 9px; color: var(--gold); font-size: 9px; letter-spacing: .13em; text-transform: uppercase; }
+.card-collapsible summary { color: var(--gold); font-size: 9px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; cursor: pointer; }
+.card-collapsible[open] summary { margin-bottom: 9px; }
+.card-collapsible summary::marker { color: var(--gold); }
 .mini-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .mini-grid > div, .resource-list > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px; border-radius: 7px; background: #17151488; }
 .combat-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -164,8 +167,29 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .narrative-field { margin-top: 10px; }
 .narrative-field textarea { min-height: 280px; padding: 12px; resize: vertical; line-height: 1.6; }
 .narrative-field textarea:focus { outline: none; border-color: #93764b; box-shadow: 0 0 0 2px #93764b22; }
+.entry-editor-list { display: grid; gap: 12px; }
+.sheet-entry-editor { display: grid; gap: 10px; padding: 12px; border: 1px solid #504237; border-radius: 11px; background: var(--surface); }
+.entry-editor-grid { display: grid; gap: 8px; }
+.spell-entry-heading { grid-template-columns: minmax(0, 2fr) minmax(105px, 1fr) minmax(72px, .55fr); }
+.spell-cost-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.spell-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ability-entry-heading { grid-template-columns: minmax(0, 2fr) minmax(95px, .8fr) minmax(95px, .8fr); }
+.sheet-entry-editor .narrative-field { margin-top: 0; }
+.sheet-entry-editor .narrative-field textarea { min-height: 100px; }
+.sheet-entry-editor .field input, .sheet-entry-editor .field select { height: 34px; }
+.entry-editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.entry-editor-actions .check-line { min-height: 28px; }
+.entry-editor-actions .text-button { color: #d99a8e; }
 .card-inventory-list { margin: 0; padding-left: 20px; color: #c8bcb0; font-size: 10px; line-height: 1.6; }
 .card-note-text { margin: 0; color: #c8bcb0; font-size: 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card-entry-list { display: grid; gap: 7px; }
+.card-entry-card { display: grid; gap: 5px; padding: 9px; border: 1px solid #4a3e33; border-radius: 8px; background: #17151488; }
+.card-entry-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.card-entry-heading strong { color: #f1e7dc; font-size: 11px; }
+.card-entry-heading .chip { padding: 4px 7px; font-size: 8px; }
+.card-entry-card p { margin: 2px 0 0; color: #c8bcb0; font-size: 10px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.card-entry-card small { color: var(--muted); font-size: 9px; line-height: 1.4; }
+.card-entry-card .card-entry-costs { color: var(--gold); }
 .combat-log { display: grid; gap: 6px; }
 .combat-log-entry { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: #d5c8bb; background: var(--surface); font-size: 10px; line-height: 1.45; }
 
@@ -186,4 +210,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .roll-modifier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roll-grid { grid-template-columns: 1fr; }
   .combat-form { grid-template-columns: 1fr; }
+  .spell-entry-heading, .ability-entry-heading { grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr); }
+  .spell-entry-heading .field:first-child { grid-column: 1 / -1; }
+  .spell-cost-grid, .spell-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
