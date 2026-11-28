@@ -50,12 +50,15 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 ### Observações desta versão
 
-- A ficha é guardada nos metadados do Character da cena, usando o SDK do Owlbear Rodeo.
-- Os nomes de atributos e condições seguem a ficha Guardiã(o) enviada como referência. Os cálculos ainda precisam ser confirmados com as regras completas do Animadversio.
-- A rolagem inicial é 2D6 + atributo + MOD contra uma MS digitada na extensão; efeitos específicos de sucesso ainda precisam ser definidos.
-- A iniciativa e as cartas de inimigos serão acrescentadas depois de definirmos as regras e os campos próprios dessas partes.
-- A imagem WebP oficial de Animadversio é usada como ícone da extensão. As logos SVG de Animadversio e da Bubô também estão incluídas na interface.
-- Se a inicialização falhar, esta versão mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
-- Na versão 0.1.3, a tela de inicialização foi corrigida para que a extensão consiga abrir normalmente no Owlbear.
-- Na versão 0.1.4, a extensão aguarda a cena ficar pronta antes de consultar os personagens e repete automaticamente as primeiras tentativas de leitura.
-- Na versão 0.1.5, o caminho de publicação do GitHub Pages fica explícito e o endereço da extensão recebe uma versão para evitar que o Owlbear reutilize uma página antiga em cache.
+- As fichas vinculadas são guardadas nos metadados dos Characters da cena. O combate e a ordem de iniciativa são guardados nos metadados da cena para sincronizar a mesa.
+- A ficha permite marcar cada Character como jogador, aliado/NPC ou inimigo, informar HDC/ND e a reserva máxima de EXE, além de cadastrar armas e ataques por personagem.
+- O menu de contexto do Character oferece “Rolar Dados”, “Rolar Iniciativa” (mestre), “Efetuar ataque” e a carta.
+- Iniciativa: 1D6 + HDC para jogadores e aliados; 1D6 + ND para inimigos. Empates rolam novamente automaticamente. Ao encerrar o último turno, EXE retorna ao máximo e uma nova rodada de iniciativa começa.
+- Ataque: 2D6 + VIG + MOD contra MS do inimigo (ND × 3). Em um acerto, o SDL rola 1D6 e calcula o dano da arma + MOD − TDP; cabeça dobra, tórax acrescenta 1D6, braços reduzem ND/TDP no próximo dano e pernas fazem o alvo perder o próximo turno.
+- Ataque inimigo: o alvo tenta Autodefesa com 2D6 + DES + MOD contra MS do inimigo e paga 2 EXE. Em uma falha, o dano do ataque é reduzido pelo TDP; a perda de SAN da passiva pode ser cadastrada junto ao ataque.
+- Autodefesa e Ajuda custam 2 e 3 EXE, respectivamente, mesmo quando falham. Ajuda permite o mestre escolher a quantidade de D6 para a MS aleatória. O EXE recupera no encerramento da rodada.
+- A extensão atualiza VIT e SAN nos Characters; VIT (e SAN de personagens que não são inimigos) aparece como legenda abaixo do token.
+- A interface preserva uma ficha local de prévia fora do Owlbear. O ícone WebP e as logos SVG oficiais estão incluídos.
+- Se a inicialização falhar, a tela mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
+- Os limiares da ficha também se aplicam: ataque 12+ triplica o dano, 15+ acrescenta 1D6 e 18+ faz o alvo perder o próximo turno; Autodefesa 12+/15+/18+ concede ataque extra, 2D6 de TDP provisório e resultado no próximo DDC; Ajuda 12+/15+/18+ concede 2D6 de dano no próximo ataque, cura adicional de 1D6 e redução adicional de dano de 1D6. Efeitos específicos de armas e condições que variam por carta continuam descritos na ficha.
+- A versão 0.2.0 reúne ficha, iniciativa e resolução automática das ações de combate comuns.

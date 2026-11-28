@@ -120,6 +120,25 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .startup-message summary { cursor: pointer; color: var(--gold); font-weight: 700; }
 .startup-message pre { overflow-wrap: anywhere; white-space: pre-wrap; color: #f0cbc2; font-size: 11px; }
 .startup-message .button { justify-self: start; }
+.combat-order { margin-top: 10px; }
+.initiative-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.initiative-list li { display: grid; grid-template-columns: 38px 1fr auto; align-items: center; gap: 9px; padding: 9px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.initiative-list li.current-turn { border-color: #967348; background: #30271f; }
+.initiative-list li.skipped-turn { opacity: .55; }
+.initiative-list li > span:nth-child(2) { display: grid; gap: 3px; }
+.initiative-list strong { font-size: 11px; }
+.initiative-list small { color: var(--muted); font-size: 9px; }
+.initiative-score { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid #715838; border-radius: 8px; color: var(--gold); font-weight: 700; }
+.initiative-list b { color: var(--gold); font-size: 9px; }
+.combat-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.button.primary { border: 1px solid #987748; color: #1b1712; background: var(--gold); }
+.combat-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.combat-form select, .equipment-field textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; color: #f3ece4; background: #1c1918; font-size: 11px; }
+.combat-form select { height: 35px; padding: 0 9px; }
+.equipment-field { margin-top: 10px; }
+.equipment-field textarea { min-height: 62px; padding: 9px; resize: vertical; line-height: 1.45; }
+.combat-log { display: grid; gap: 6px; }
+.combat-log-entry { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: #d5c8bb; background: var(--surface); font-size: 10px; line-height: 1.45; }
 
 @media (max-width: 540px) {
   .shell { padding: 14px 13px 32px; }
@@ -133,4 +152,5 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .visibility-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roll-grid { grid-template-columns: 1fr; }
+  .combat-form { grid-template-columns: 1fr; }
 }
