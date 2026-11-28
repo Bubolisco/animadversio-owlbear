@@ -65,6 +65,9 @@ const VISIBLE_FIELDS = [
   ["phobia", "Nome da fobia"],
   ["trauma", "Nome do trauma"],
   ["weapons", "Armas/ataques e explicações"],
+  ["inventory", "Inventário"],
+  ["background", "Antecedentes"],
+  ["description", "Descrição"],
 ];
 
 const ACTIONS = [
@@ -84,6 +87,9 @@ const EDIT_GROUPS = [
   ["resources", "Recursos (VIT, SAN, EXE etc.)"],
   ["combat", "Perfil de combate"],
   ["equipment", "Armas e ataques"],
+  ["inventory", "Inventário"],
+  ["background", "Antecedentes"],
+  ["description", "Descrição"],
   ["conditions", "Condições"],
   ["rollModifiers", "Modificador (MOD) de cada rolagem"],
 ];
@@ -103,6 +109,9 @@ const blankSheet = (name = "") => ({
   modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
   enemyAttacks: [],
+  inventory: "",
+  background: "",
+  description: "",
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
   visible: ["name", "attributes", "VIT", "SAN", "conditions"],
@@ -135,6 +144,7 @@ let runtime = {
   combatActorId: "",
   combatTargetId: "",
   openTab: "sheet",
+  sheetSection: "data",
   notice: "",
   startupStep: "preparando a extensão",
 };
@@ -154,6 +164,9 @@ function normalizeSheet(sheet = {}) {
     visible: Array.isArray(sheet.visible) ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS") : base.visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons : [],
     enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
+    inventory: typeof sheet.inventory === "string" ? sheet.inventory : "",
+    background: typeof sheet.background === "string" ? sheet.background : "",
+    description: typeof sheet.description === "string" ? sheet.description : "",
   };
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
   return normalized;
@@ -301,6 +314,16 @@ function getCardStats(sheet, visibleOnly = false) {
     ["trauma", "Trauma", sheet.psychology?.trauma],
   ].filter(([key, _label, value]) => sheet.actorType !== "enemy" && show(key) && value);
   if (psychology.length) sections.push(`<section class="card-section"><h3>Manias, fobias e traumas</h3><div class="resource-list">${psychology.map(([_key, label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
+  const inventoryItems = String(sheet.inventory || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  if (show("inventory") && inventoryItems.length) {
+    sections.push(`<section class="card-section"><h3>Inventário</h3><ul class="card-inventory-list">${inventoryItems.map((item) => `<li>${htmlEscape(item)}</li>`).join("")}</ul></section>`);
+  }
+  if (show("background") && sheet.background?.trim()) {
+    sections.push(`<section class="card-section"><h3>Antecedentes</h3><p class="card-note-text">${htmlEscape(sheet.background)}</p></section>`);
+  }
+  if (show("description") && sheet.description?.trim()) {
+    sections.push(`<section class="card-section"><h3>Descrição</h3><p class="card-note-text">${htmlEscape(sheet.description)}</p></section>`);
+  }
   const equipment = sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || [];
   if (show("weapons") && equipment.length) {
     sections.push(`<section class="card-section"><h3>${sheet.actorType === "enemy" ? "Ataques" : "Armas"}</h3><div class="card-equipment-list">${equipment.map((entry) => `<article><strong>${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}</strong>${entry.description ? `<p>${htmlEscape(entry.description)}</p>` : ""}${sheet.actorType === "enemy" && entry.sanLoss ? `<small>Perda de SAN: ${htmlEscape(entry.sanLoss)}</small>` : ""}</article>`).join("")}</div></section>`);
@@ -393,6 +416,8 @@ function render() {
         <div class="link-row"><div><span class="section-kicker">PERSONAGEM SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label>` : ""}
         ${permissionNote}
+        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button></div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-panel="data">
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
@@ -408,6 +433,20 @@ function render() {
         <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
         ${permissionPanel}
         <div class="bottom-pad"></div>
+        </div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-panel="inventory">
+          <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><span class="tiny-note">Salvamento automático</span></div>
+          <p class="subtle">Registre os itens do personagem, um por linha. Inclua quantidade ou detalhes junto ao nome do item.</p>
+          <label class="field narrative-field"><span>Itens do inventário</span><textarea data-field="inventory" data-edit-group="inventory" ${canEditField("inventory", record) ? "" : "disabled"} placeholder="Ex.: Kit de primeiros socorros — 2 usos">${htmlEscape(runtime.sheet.inventory)}</textarea></label>
+        </div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-panel="background">
+          <div class="section-heading"><div><span class="section-kicker">HISTÓRIA</span><h2>Antecedentes</h2></div><span class="tiny-note">Salvamento automático</span></div>
+          <label class="field narrative-field"><span>História e antecedentes do personagem</span><textarea data-field="background" data-edit-group="background" ${canEditField("background", record) ? "" : "disabled"} placeholder="Registre a história, relações e acontecimentos importantes do personagem.">${htmlEscape(runtime.sheet.background)}</textarea></label>
+        </div>
+        <div class="sheet-subpanel ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-panel="description">
+          <div class="section-heading"><div><span class="section-kicker">APARÊNCIA E PERSONALIDADE</span><h2>Descrição</h2></div><span class="tiny-note">Salvamento automático</span></div>
+          <label class="field narrative-field"><span>Descrição do personagem</span><textarea data-field="description" data-edit-group="description" ${canEditField("description", record) ? "" : "disabled"} placeholder="Descreva a aparência, a personalidade ou outras características.">${htmlEscape(runtime.sheet.description)}</textarea></label>
+        </div>
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
@@ -433,7 +472,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.4</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.5</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -479,6 +518,11 @@ function bindEvents() {
     runtime.openTab = button.dataset.tab;
     document.querySelectorAll("[data-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
     document.querySelectorAll("[data-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === button.dataset.tab));
+  }));
+  document.querySelectorAll("[data-sheet-tab]").forEach((button) => button.addEventListener("click", () => {
+    runtime.sheetSection = button.dataset.sheetTab;
+    document.querySelectorAll("[data-sheet-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
+    document.querySelectorAll("[data-sheet-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.sheetPanel === button.dataset.sheetTab));
   }));
 
   document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
