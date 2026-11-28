@@ -27,6 +27,7 @@ const RESOURCES = [
   ["MOB", "Mobilidade (MOB)"],
   ["FOR", "Fortúnio (FOR)"],
   ["MAL", "Maldição (MAL)"],
+  ["HAB", "Habilidade (HAB)"],
 ];
 
 const CONDITIONS = [
@@ -57,6 +58,7 @@ const VISIBLE_FIELDS = [
   ["MOB", "Mobilidade (MOB)"],
   ["FOR", "Fortúnio (FOR)"],
   ["MAL", "Maldição (MAL)"],
+  ["HAB", "Habilidade (HAB)"],
   ["TDP", "Taxa de Proteção (TDP)"],
   ["conditions", "Condições"],
   ["mania", "Nome da mania"],
@@ -363,7 +365,7 @@ function render() {
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
   const resourceFields = RESOURCES.filter(([key]) => !isEnemy || key === "VIT");
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
-    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL"].includes(key)) return false;
+    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
     return true;
   });
@@ -431,7 +433,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.3</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.4</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
