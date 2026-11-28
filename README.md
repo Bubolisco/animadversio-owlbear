@@ -48,6 +48,11 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.3.8
+
+- A lista de jogadores atualiza quando alguém entra ou sai da sala. Quem abre a extensão aparece pelo nome; jogadores que ainda não abriram aparecem com um identificador curto. Escolher alguém no campo “Jogador responsável” agora vincula a ficha ao token, mesmo que ainda não houvesse ficha criada.
+- Esse vínculo libera a ficha Animadversio conforme as permissões dadas pelo Mestre. Para restringir quem pode mover o token, a propriedade do personagem também precisa ser atribuída no menu nativo do Owlbear.
+
 ### Observações da versão 0.3.7
 
 - A ficha ganhou abas de Feitiços e Habilidades, com edição de categoria, nível, custos, testes, descrições e efeitos. O Mestre pode controlar a edição por grupo e escolher o que aparece na carta.

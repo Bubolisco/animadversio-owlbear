@@ -55,6 +55,7 @@ button { cursor: pointer; }
 .button.secondary { border: 1px solid #6c5438; color: var(--gold); background: #30271e; }
 button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: .48; }
 .owner-field { margin-top: 10px; }
+.owner-help { margin: 6px 1px 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
 .readonly-note { margin: 10px 0 0; color: #d8aa86; font-size: 11px; }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 10px; margin: 22px 0 10px; }
 .section-heading h2 { margin: 0; font: 600 18px/1.15 "Literata", Georgia, serif; }

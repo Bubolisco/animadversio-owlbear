@@ -6,6 +6,7 @@ const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
 const SETTINGS_KEY = `${EXTENSION_ID}/settings`;
+const PLAYER_PROFILE_KEY = `${EXTENSION_ID}/player-profile`;
 const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
 const LOCAL_KEY = `${EXTENSION_ID}/local-sheet`;
 const UI_PREF_KEY = `${EXTENSION_ID}/ui-preferences`;
@@ -246,10 +247,26 @@ function inputField(label, name, value, options = {}) {
 function playerOptions(record) {
   const people = [
     { id: runtime.playerId, name: `${runtime.playerName} (você)` },
-    ...runtime.players.filter((player) => player.id !== runtime.playerId).map((player) => ({ id: player.id, name: player.name || "Jogador" })),
+    ...runtime.players.filter((player) => player.id !== runtime.playerId).map((player) => ({ id: player.id, name: player.name || `Jogador (${String(player.id).slice(0, 6)})` })),
   ];
   const unique = [...new Map(people.map((person) => [person.id, person])).values()];
+  if (record.ownerPlayerId && !unique.some((person) => person.id === record.ownerPlayerId)) {
+    unique.push({ id: record.ownerPlayerId, name: `${record.ownerName || `Jogador ${String(record.ownerPlayerId).slice(0, 6)}`} (offline)` });
+  }
   return unique.map((person) => `<option value="${htmlEscape(person.id)}" ${record.ownerPlayerId === person.id ? "selected" : ""}>${htmlEscape(person.name)}</option>`).join("");
+}
+
+function normalizePartyPlayers(players) {
+  if (!Array.isArray(players)) return [];
+  return players.filter((player) => player?.id).map((player) => {
+    const sharedName = player.metadata?.[PLAYER_PROFILE_KEY]?.name;
+    const shortId = String(player.id).slice(0, 6);
+    const color = typeof player.color === "string" && player.color.trim() ? ` · ${player.color}` : "";
+    return {
+      ...player,
+      name: String(player.name || sharedName || `Jogador ${shortId}${color}`),
+    };
+  });
 }
 
 function actorTypeLabel(type) {
@@ -475,7 +492,7 @@ function render() {
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet">
         <div class="link-row"><div><span class="section-kicker">PERSONAGEM SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
-        ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label>` : ""}
+        ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button></div>
         <div class="sheet-subpanel ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-panel="data">
@@ -543,7 +560,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.7</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.8</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -708,13 +725,18 @@ function bindEvents() {
     void resizeExtensionWindow(button.dataset.windowSize);
   }));
   document.querySelector("#owner-select")?.addEventListener("change", async (event) => {
-    if (runtime.record) {
-      runtime.record.ownerPlayerId = event.target.value;
-      const owner = runtime.players.find((person) => person.id === event.target.value) || (event.target.value === runtime.playerId ? { name: runtime.playerName } : null);
-      runtime.record.ownerName = owner?.name || "";
-      await saveCurrentRecord();
-      render();
-    }
+    if (runtime.role !== "GM" || !runtime.selectedItemId) return;
+    const ownerId = event.target.value;
+    const owner = runtime.players.find((person) => person.id === ownerId)
+      || (ownerId === runtime.playerId ? { name: runtime.playerName } : null);
+    await saveSheetForItem(runtime.selectedItemId, runtime.sheet, {
+      ownerPlayerId: ownerId,
+      ownerName: ownerId ? owner?.name || `Jogador ${ownerId.slice(0, 6)}` : "",
+    });
+    runtime.notice = ownerId
+      ? `Ficha vinculada a ${owner?.name || "um jogador"}. Os campos liberados pelo Mestre já podem ser editados por ele.`
+      : "Vínculo do jogador removido. A ficha continua vinculada ao token.";
+    render();
   });
   document.querySelector("#link-character")?.addEventListener("click", linkSelectedCharacter);
   document.querySelectorAll("[data-roll]").forEach((button) => button.addEventListener("click", () => performRoll(Number(button.dataset.roll))));
@@ -1497,8 +1519,13 @@ async function setupOwlbear() {
   runtime.role = await OBR.player.getRole();
   runtime.playerId = OBR.player.id;
   runtime.playerName = (await OBR.player.getName()) || "Jogador";
+  try {
+    await OBR.player.setMetadata({ [PLAYER_PROFILE_KEY]: { name: runtime.playerName } });
+  } catch (error) {
+    console.warn("Não foi possível compartilhar o nome do jogador com o grupo", error);
+  }
   runtime.startupStep = "lendo os jogadores da sala";
-  runtime.players = await OBR.party.getPlayers();
+  runtime.players = normalizePartyPlayers(await OBR.party.getPlayers());
   runtime.startupStep = "lendo os personagens da cena";
   await refreshItems();
 
@@ -1590,6 +1617,13 @@ async function setupOwlbear() {
     }
   });
   OBR.player.onChange((player) => { void handlePlayerSelection(player); });
+  OBR.party.onChange((players) => {
+    const nextPlayers = normalizePartyPlayers(players);
+    const previousRoster = JSON.stringify(runtime.players.map(({ id, name }) => [id, name]));
+    const nextRoster = JSON.stringify(nextPlayers.map(({ id, name }) => [id, name]));
+    runtime.players = nextPlayers;
+    if (runtime.role === "GM" && !runtime.cardMode && previousRoster !== nextRoster) render();
+  });
   OBR.scene.onMetadataChange((metadata) => {
     runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
     if (metadata?.[COMBAT_KEY]) {
