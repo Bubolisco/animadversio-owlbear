@@ -51,3 +51,8 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 ### Observações desta versão
 
 - A ficha é guardada nos metadados do Character da cena, usando o SDK do Owlbear Rodeo.
+- Os nomes de atributos e condições seguem a ficha Guardiã(o) enviada como referência. Os cálculos ainda precisam ser confirmados com as regras completas do Animadversio.
+- A rolagem inicial é 2D6 + atributo + MOD contra uma MS digitada na extensão; efeitos específicos de sucesso ainda precisam ser definidos.
+- A iniciativa e as cartas de inimigos serão acrescentadas depois de definirmos as regras e os campos próprios dessas partes.
+- A imagem WebP oficial de Animadversio é usada como ícone da extensão. As logos SVG de Animadversio e da Bubô também estão incluídas na interface.
+- Se a inicialização falhar, esta versão mostra a etapa e os detalhes do erro para facilitar o diagnóstico.

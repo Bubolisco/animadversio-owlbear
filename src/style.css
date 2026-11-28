@@ -111,6 +111,15 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .card-empty { display: grid; min-height: 240px; align-content: center; justify-items: center; padding: 24px; color: var(--muted); text-align: center; }
 .card-empty h1 { color: #eee5dc; font: 600 18px "Literata", Georgia, serif; }
 .card-empty p { max-width: 270px; font-size: 11px; line-height: 1.5; }
+.startup-message { display: grid; gap: 10px; max-width: 540px; margin: 20px auto; padding: 24px; border: 1px solid var(--line); border-radius: 14px; color: #efe8df; background: var(--surface); font-size: 13px; line-height: 1.5; }
+.startup-message h1 { margin: 0; font: 600 22px/1.2 "Literata", Georgia, serif; }
+.startup-message p { margin: 0; color: var(--muted); }
+.startup-message .eyebrow { color: var(--gold); }
+.startup-error { border-color: #80534c; }
+.startup-message details { padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #171514; }
+.startup-message summary { cursor: pointer; color: var(--gold); font-weight: 700; }
+.startup-message pre { overflow-wrap: anywhere; white-space: pre-wrap; color: #f0cbc2; font-size: 11px; }
+.startup-message .button { justify-self: start; }
 
 @media (max-width: 540px) {
   .shell { padding: 14px 13px 32px; }

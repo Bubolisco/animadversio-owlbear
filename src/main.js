@@ -86,6 +86,7 @@ let runtime = {
   dirtyTimer: 0,
   rolls: [],
   notice: "",
+  startupStep: "preparando a extensão",
 };
 
 const app = document.querySelector("#app");
@@ -228,6 +229,17 @@ function bindEvents() {
     document.querySelectorAll("[data-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
     document.querySelectorAll("[data-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === button.dataset.tab));
   }));
+
+function renderStartupLoading() {
+  app.innerHTML = `<section class="startup-message"><p class="eyebrow">ANIMADVERSIO</p><h1>Carregando a extensão</h1><p>${htmlEscape(runtime.startupStep)}…</p></section>`;
+}
+
+function renderStartupError(error) {
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? "Erro sem detalhes");
+  console.error("Falha ao iniciar a extensão Animadversio", error);
+  app.innerHTML = `<section class="startup-message startup-error"><p class="eyebrow">ANIMADVERSIO</p><h1>Não foi possível iniciar</h1><p>A extensão abriu, mas falhou ao conversar com o Owlbear.</p><p><strong>Etapa:</strong> ${htmlEscape(runtime.startupStep)}</p><details open><summary>Detalhes do erro</summary><pre>${htmlEscape(detail)}</pre></details><p>Envie uma captura desta mensagem para que eu possa corrigir a etapa exata.</p><button class="button secondary" id="startup-reload">Tentar novamente</button></section>`;
+  document.querySelector("#startup-reload")?.addEventListener("click", () => window.location.reload());
+}
 
   document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
     const [group, key] = input.dataset.field.split(".");
@@ -393,16 +405,20 @@ async function performRoll(actionIndex) {
 
 async function setupOwlbear() {
   if (!OBR.isAvailable) {
+    runtime.startupStep = "abrindo a prévia local";
     runtime.record = readLocalRecord();
     runtime.sheet = runtime.record?.sheet || blankSheet();
     render();
     return;
   }
   runtime.inOwlbear = true;
+  runtime.startupStep = "lendo seu perfil no Owlbear";
   runtime.role = await OBR.player.getRole();
   runtime.playerId = OBR.player.id;
   runtime.playerName = (await OBR.player.getName()) || "Jogador";
+  runtime.startupStep = "lendo os jogadores da sala";
   runtime.players = await OBR.party.getPlayers();
+  runtime.startupStep = "lendo os personagens da cena";
   await refreshItems();
 
   const query = new URLSearchParams(window.location.search);
@@ -425,26 +441,33 @@ async function setupOwlbear() {
   }
 
   const publicBase = new URL(import.meta.env.BASE_URL, window.location.href);
-  const iconUrl = new URL("icon.svg", publicBase).href;
+  const iconUrl = new URL("Animadversio.webp", publicBase).href;
   if (!cardId) {
-    OBR.contextMenu.create({
-      id: `${EXTENSION_ID}/character-menu`,
-      icons: [{ icon: iconUrl, label: "Abrir ficha Animadversio", filter: { every: [{ key: "layer", value: "CHARACTER" }] } }],
-      onClick(context, elementId) {
-        const character = context.items.find((item) => item.layer === "CHARACTER");
-        if (!character) return;
-        const cardUrl = new URL(`index.html?mode=card&itemId=${encodeURIComponent(character.id)}`, publicBase).href;
-        OBR.popover.open({
-          id: `${EXTENSION_ID}/card/${character.id}`,
-          url: cardUrl,
-          width: 320,
-          height: 420,
-          anchorElementId: elementId,
-        });
-      },
-    });
+    runtime.startupStep = "preparando o menu das cartas";
+    try {
+      await OBR.contextMenu.create({
+        id: `${EXTENSION_ID}/character-menu`,
+        icons: [{ icon: iconUrl, label: "Abrir ficha Animadversio", filter: { every: [{ key: "layer", value: "CHARACTER" }] } }],
+        onClick(context, elementId) {
+          const character = context.items.find((item) => item.layer === "CHARACTER");
+          if (!character) return;
+          const cardUrl = new URL(`index.html?mode=card&itemId=${encodeURIComponent(character.id)}`, publicBase).href;
+          OBR.popover.open({
+            id: `${EXTENSION_ID}/card/${character.id}`,
+            url: cardUrl,
+            width: 320,
+            height: 420,
+            anchorElementId: elementId,
+          });
+        },
+      });
+    } catch (error) {
+      console.warn("O menu das cartas não pôde ser preparado", error);
+      runtime.notice = "A ficha abriu, mas o menu da carta do Character não pôde ser preparado.";
+    }
   }
 
+  runtime.startupStep = "finalizando a tela da ficha";
   OBR.scene.items.onChange((items) => {
     runtime.items = items;
     const item = items.find((candidate) => candidate.id === runtime.selectedItemId);
@@ -462,5 +485,30 @@ async function setupOwlbear() {
   render();
 }
 
-if (OBR.isAvailable) OBR.onReady(setupOwlbear);
-else setupOwlbear();
+renderStartupLoading();
+
+let startupStarted = false;
+let startupFinished = false;
+
+async function startExtension() {
+  startupStarted = true;
+  try {
+    await setupOwlbear();
+    startupFinished = true;
+  } catch (error) {
+    startupFinished = true;
+    renderStartupError(error);
+  }
+}
+
+if (OBR.isAvailable) {
+  OBR.onReady(() => { void startExtension(); });
+  window.setTimeout(() => {
+    if (!startupFinished) {
+      if (!startupStarted) runtime.startupStep = "aguardando o Owlbear liberar a extensão";
+      renderStartupError(new Error(`A etapa “${runtime.startupStep}” não terminou em 15 segundos.`));
+    }
+  }, 15000);
+} else {
+  void startExtension();
+}
