@@ -47,17 +47,3 @@ Com fichas autoexplicativas, mecânicas simplificadas e um compromisso com a cri
 Este projeto está no início e reúne as ferramentas de mesa planejadas para Animadversio.
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
-
-### Observações da versão 0.3.2
-
-- As fichas vinculadas ficam nos metadados das peças de personagem da cena. Há fichas separadas para Personagem, NPC e Inimigo, e a ficha acompanha a peça selecionada.
-- A interface e as cartas usam “Personagem”. Habilidade de Combate (HDC), Nível de Dificuldade (ND), Margem de Sucesso (MS) e Modificador (MOD) aparecem com seus nomes explicados.
-- A ficha coloca Taxa de Proteção (TDP) junto de HDC ou ND. Os recursos editáveis são Vitalidade (VIT), Sanidade (SAN), Execução (EXE), ENE/MANA e Mobilidade (MOB); PDA e PDS não aparecem.
-- A aba Rolagens tem modificadores separados para cada ação, incluindo Sentido Apurado e Manipulação, ambas com 2D6 + Sorte + modificador. O alvo pode ser digitado ou sorteado com 1D6 a 6D6 + modificador.
-- O Mestre escolhe o que aparece na carta, incluindo Arquétipo, HDC ou ND, TDP, traços psicológicos e armas ou ataques com explicações. Também pode liberar edição por grupos para o jogador vinculado.
-- O menu de contexto da peça oferece “Rolar Dados”, “Rolar Iniciativa” (mestre), “Efetuar ataque” e abrir a ficha.
-- Iniciativa: 1D6 + HDC para jogadores e aliados; 1D6 + ND para inimigos. Empates são rerrolados automaticamente. Ao encerrar o último turno, EXE retorna ao máximo e uma nova rodada começa.
-- Ataques e autodefesas seguem as rolagens da ficha; o dano de armas recebe MOD e é reduzido por TDP. As regiões de dano localizado aplicam efeitos imediatos ou no próximo turno conforme as regras.
-- Nome, VIT e SAN do personagem aparecem na legenda do token; inimigos exibem nome e VIT.
-- A interface permite ajustar o tamanho do texto e da janela. A posição e o modo das janelas continuam sob controle do Owlbear.
-- A prévia local continua disponível fora do Owlbear. O ícone WebP e as logos SVG oficiais estão incluídos.
