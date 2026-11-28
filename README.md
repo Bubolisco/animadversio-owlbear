@@ -57,3 +57,4 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 - A imagem WebP oficial de Animadversio é usada como ícone da extensão. As logos SVG de Animadversio e da Bubô também estão incluídas na interface.
 - Se a inicialização falhar, esta versão mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
 - Na versão 0.1.3, a tela de inicialização foi corrigida para que a extensão consiga abrir normalmente no Owlbear.
+- Na versão 0.1.4, a extensão aguarda a cena ficar pronta antes de consultar os personagens e repete automaticamente as primeiras tentativas de leitura.

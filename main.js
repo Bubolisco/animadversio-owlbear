@@ -229,7 +229,18 @@ function renderStartupLoading() {
 }
 
 function renderStartupError(error) {
-  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? "Erro sem detalhes");
+  let detail = "Erro sem detalhes";
+  if (error instanceof Error) {
+    detail = `${error.name}: ${error.message}`;
+  } else if (typeof error === "string") {
+    detail = error;
+  } else if (error && typeof error === "object") {
+    try {
+      detail = JSON.stringify(error, null, 2) || Object.prototype.toString.call(error);
+    } catch {
+      detail = Object.prototype.toString.call(error);
+    }
+  }
   console.error("Falha ao iniciar a extensão Animadversio", error);
   app.innerHTML = `<section class="startup-message startup-error"><p class="eyebrow">ANIMADVERSIO</p><h1>Não foi possível iniciar</h1><p>A extensão abriu, mas falhou ao conversar com o Owlbear.</p><p><strong>Etapa:</strong> ${htmlEscape(runtime.startupStep)}</p><details open><summary>Detalhes do erro</summary><pre>${htmlEscape(detail)}</pre></details><p>Envie uma captura desta mensagem para que eu possa corrigir a etapa exata.</p><button class="button secondary" id="startup-reload">Tentar novamente</button></section>`;
   document.querySelector("#startup-reload")?.addEventListener("click", () => window.location.reload());
@@ -316,7 +327,28 @@ async function saveCurrentRecord() {
 
 async function refreshItems() {
   if (!runtime.inOwlbear) return;
-  runtime.items = await OBR.scene.items.getItems();
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const items = await OBR.scene.items.getItems();
+      if (!Array.isArray(items)) throw new Error("O Owlbear ainda não disponibilizou os itens da cena.");
+      runtime.items = items;
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise((resolve) => window.setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
+async function waitForSceneReady() {
+  const timeoutAt = Date.now() + 12000;
+  while (Date.now() < timeoutAt) {
+    if (await OBR.scene.isReady()) return;
+    await new Promise((resolve) => window.setTimeout(resolve, 200));
+  }
+  throw new Error("A cena do Owlbear não ficou pronta a tempo. Tente abrir a extensão novamente.");
 }
 
 async function linkSelectedCharacter() {
@@ -412,6 +444,8 @@ async function setupOwlbear() {
     return;
   }
   runtime.inOwlbear = true;
+  runtime.startupStep = "aguardando a cena terminar de carregar";
+  await waitForSceneReady();
   runtime.startupStep = "lendo seu perfil no Owlbear";
   runtime.role = await OBR.player.getRole();
   runtime.playerId = OBR.player.id;
@@ -508,7 +542,7 @@ if (OBR.isAvailable) {
       if (!startupStarted) runtime.startupStep = "aguardando o Owlbear liberar a extensão";
       renderStartupError(new Error(`A etapa “${runtime.startupStep}” não terminou em 15 segundos.`));
     }
-  }, 15000);
+  }, 25000);
 } else {
   void startExtension();
 }
