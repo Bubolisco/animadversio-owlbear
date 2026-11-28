@@ -224,12 +224,6 @@ function renderRollList() {
   return runtime.rolls.slice(0, 12).map((roll) => `<article class="roll-result ${roll.success ? "success" : "failure"}"><div><strong>${htmlEscape(roll.characterName)} · ${htmlEscape(roll.action)}</strong><small>${htmlEscape(roll.playerName)} · ${htmlEscape(roll.time)}</small></div><div class="roll-total"><span>${roll.die1} + ${roll.die2} + ${roll.attributeValue} + ${roll.modifier}</span><strong>${roll.total}</strong><small>${roll.success ? `Sucesso · MS ${roll.target}` : `Abaixo do MS ${roll.target}`}</small></div></article>`).join("");
 }
 
-function bindEvents() {
-  document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => {
-    document.querySelectorAll("[data-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
-    document.querySelectorAll("[data-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === button.dataset.tab));
-  }));
-
 function renderStartupLoading() {
   app.innerHTML = `<section class="startup-message"><p class="eyebrow">ANIMADVERSIO</p><h1>Carregando a extensão</h1><p>${htmlEscape(runtime.startupStep)}…</p></section>`;
 }
@@ -240,6 +234,12 @@ function renderStartupError(error) {
   app.innerHTML = `<section class="startup-message startup-error"><p class="eyebrow">ANIMADVERSIO</p><h1>Não foi possível iniciar</h1><p>A extensão abriu, mas falhou ao conversar com o Owlbear.</p><p><strong>Etapa:</strong> ${htmlEscape(runtime.startupStep)}</p><details open><summary>Detalhes do erro</summary><pre>${htmlEscape(detail)}</pre></details><p>Envie uma captura desta mensagem para que eu possa corrigir a etapa exata.</p><button class="button secondary" id="startup-reload">Tentar novamente</button></section>`;
   document.querySelector("#startup-reload")?.addEventListener("click", () => window.location.reload());
 }
+
+function bindEvents() {
+  document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
+    document.querySelectorAll("[data-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === button.dataset.tab));
+  }));
 
   document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
     const [group, key] = input.dataset.field.split(".");
