@@ -1,14 +1,15 @@
 {
   "name": "Animadversio - Apoio de Mesa",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "manifest_version": 1,
   "description": "Ficha, rolagens e carta de personagem para mesas de Animadversio.",
   "author": "Bubô · Criado por SrBubolisco",
-  "icon": "./icon.svg",
+  "homepage_url": "https://bubolisco.github.io/animadversio-owlbear/",
+  "icon": "https://bubolisco.github.io/animadversio-owlbear/icon.svg",
   "action": {
     "title": "Animadversio",
-    "icon": "./icon.svg",
-    "popover": "./index.html",
+    "icon": "https://bubolisco.github.io/animadversio-owlbear/icon.svg",
+    "popover": "https://bubolisco.github.io/animadversio-owlbear/index.html",
     "width": 520,
     "height": 720
   }
