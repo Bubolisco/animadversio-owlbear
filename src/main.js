@@ -5,8 +5,10 @@ const EXTENSION_ID = "com.animadversio.owlbear";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
+const SETTINGS_KEY = `${EXTENSION_ID}/settings`;
 const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
 const LOCAL_KEY = `${EXTENSION_ID}/local-sheet`;
+const UI_PREF_KEY = `${EXTENSION_ID}/ui-preferences`;
 
 const ATTRIBUTES = [
   ["COG", "Cognição"],
@@ -41,6 +43,13 @@ const CONDITIONS = [
 ];
 
 const VISIBLE_FIELDS = [
+  ["name", "Nome do Character"],
+  ["playerName", "Jogador responsável"],
+  ["archetype", "Arquétipo"],
+  ["race", "Raça"],
+  ["level", "Nível"],
+  ["HDC", "HDC"],
+  ["ND", "ND"],
   ["attributes", "Atributos"],
   ["PDA", "Pontos de ação"],
   ["PDS", "Pontos de sobrevivência"],
@@ -51,19 +60,35 @@ const VISIBLE_FIELDS = [
   ["MOB", "Mobilidade"],
   ["TDP", "Taxa de proteção"],
   ["conditions", "Condições"],
+  ["mania", "Nome da mania"],
+  ["phobia", "Nome da fobia"],
+  ["trauma", "Nome do trauma"],
+  ["weapons", "Armas/ataques e explicações"],
 ];
 
 const ACTIONS = [
-  { name: "Ataque", attribute: "VIG", note: "Regra da ficha: 2D6 + VIG + MOD" },
-  { name: "Autodefesa", attribute: "DES", note: "Regra da ficha: 2D6 + DES + MOD" },
-  { name: "Ajuda", attribute: "IND", note: "Regra da ficha: 2D6 + IND + MOD" },
-  { name: "Percepção", attribute: "COG", note: "Regra da ficha: 2D6 + COG + MOD" },
-  { name: "Conversação", attribute: "INT", note: "Regra da ficha: 2D6 + INT + MOD" },
-  { name: "Sorte", attribute: "SOR", note: "Regra da ficha: 2D6 + SOR + MOD" },
+  { key: "attack", name: "Ataque", attribute: "VIG", note: "2D6 + VIG + MOD" },
+  { key: "autodefense", name: "Autodefesa", attribute: "DES", note: "2D6 + DES + MOD" },
+  { key: "help", name: "Ajuda", attribute: "IND", note: "2D6 + IND + MOD" },
+  { key: "perception", name: "Percepção", attribute: "COG", note: "2D6 + COG + MOD" },
+  { key: "conversation", name: "Conversação", attribute: "INT", note: "2D6 + INT + MOD" },
+  { key: "luck", name: "Sorte", attribute: "SOR", note: "2D6 + SOR + MOD" },
 ];
 
-const blankSheet = () => ({
-  name: "",
+const EDIT_GROUPS = [
+  ["identity", "Identificação"],
+  ["attributes", "Atributos"],
+  ["resources", "Recursos (VIT, SAN, EXE etc.)"],
+  ["combat", "Perfil de combate"],
+  ["equipment", "Armas e ataques"],
+  ["conditions", "Condições"],
+  ["rollModifiers", "MOD de cada rolagem"],
+];
+
+const DEFAULT_SETTINGS = { playerEditableFields: [] };
+
+const blankSheet = (name = "") => ({
+  name,
   playerName: "",
   archetype: "Guardiã(o)",
   race: "",
@@ -72,11 +97,12 @@ const blankSheet = () => ({
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
   resources: Object.fromEntries(RESOURCES.map(([key]) => [key, ""])),
   combat: { hdc: "", nd: "", exeMax: "", pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0 },
+  modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
   enemyAttacks: [],
-  modifier: "0",
+  psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
-  visible: ["attributes", "PDA", "PDS", "VIT", "SAN", "conditions"],
+  visible: ["name", "attributes", "PDA", "PDS", "VIT", "SAN", "conditions"],
 });
 
 let runtime = {
@@ -90,6 +116,15 @@ let runtime = {
   selectedItemId: "",
   sheet: blankSheet(),
   target: "12",
+  targetDice: "1",
+  targetModifier: "0",
+  settings: structuredClone(DEFAULT_SETTINGS),
+  popoverId: "",
+  fontScale: 1,
+  windowWidth: 520,
+  windowHeight: 720,
+  cardMode: false,
+  dirty: false,
   localMode: true,
   dirtyTimer: 0,
   rolls: [],
@@ -103,12 +138,15 @@ let runtime = {
 
 function normalizeSheet(sheet = {}) {
   const base = blankSheet();
+  const legacyModifier = String(sheet.modifier ?? "0");
   const normalized = {
     ...base,
     ...sheet,
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
     combat: { ...base.combat, ...(sheet.combat || {}) },
+    modifiers: { ...Object.fromEntries(ACTIONS.map((action) => [action.key, legacyModifier])), ...(sheet.modifiers || {}) },
+    psychology: { ...base.psychology, ...(sheet.psychology || {}) },
     conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [],
     visible: Array.isArray(sheet.visible) ? sheet.visible : base.visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons : [],
@@ -131,6 +169,23 @@ function readLocalRecord() {
   }
 }
 
+function readUiPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(UI_PREF_KEY) || "{}");
+    runtime.fontScale = Math.max(0.8, Math.min(1.5, Number(saved.fontScale) || 1));
+    runtime.windowWidth = Math.max(420, Math.min(1100, Number(saved.width) || 520));
+    runtime.windowHeight = Math.max(480, Math.min(1000, Number(saved.height) || 720));
+  } catch {
+    runtime.fontScale = 1;
+  }
+  applyFontScale();
+}
+
+function normalizeSettings(settings = {}) {
+  const fields = Array.isArray(settings.playerEditableFields) ? settings.playerEditableFields : [];
+  return { playerEditableFields: [...new Set(fields.filter((field) => EDIT_GROUPS.some(([key]) => key === field)))] };
+}
+
 function activeRecord() {
   return runtime.record || {
     ownerPlayerId: "",
@@ -144,10 +199,17 @@ function canEdit(record = activeRecord()) {
   return runtime.role === "GM" || Boolean(record.ownerPlayerId && record.ownerPlayerId === runtime.playerId);
 }
 
+function canEditField(group, record = activeRecord()) {
+  if (!runtime.inOwlbear) return true;
+  if (runtime.role === "GM") return true;
+  if (group === "type" || group === "cardVisibility") return false;
+  return Boolean(record?.ownerPlayerId === runtime.playerId && runtime.settings.playerEditableFields.includes(group));
+}
+
 function inputField(label, name, value, options = {}) {
-  const { type = "text", step, min, max, className = "" } = options;
+  const { type = "text", step, min, max, className = "", editGroup = "identity", disabled = false } = options;
   const numeric = type === "number" ? "inputmode=\"decimal\"" : "";
-  return `<label class="field ${className}"><span>${label}</span><input data-field="${name}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} /></label>`;
+  return `<label class="field ${className}"><span>${label}</span><input data-field="${name}" data-edit-group="${editGroup}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} ${disabled || !canEditField(editGroup) ? "disabled" : ""} /></label>`;
 }
 
 function playerOptions(record) {
@@ -160,7 +222,11 @@ function playerOptions(record) {
 }
 
 function actorTypeLabel(type) {
-  return type === "enemy" ? "Inimigo" : type === "ally" ? "Aliado / NPC" : "Jogador";
+  return type === "enemy" ? "Inimigo" : type === "ally" ? "NPC" : "Personagem";
+}
+
+function sheetTitle(type) {
+  return type === "enemy" ? "Ficha de Inimigo" : type === "ally" ? "Ficha de NPC" : "Ficha de Personagem";
 }
 
 function getCombatants() {
@@ -171,15 +237,15 @@ function getCombatants() {
 
 function parseWeapons(value) {
   return String(value || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-    const [name, damage] = line.split("|").map((part) => part.trim());
-    return { name: name || "Arma", damage: damage || "1D6" };
+    const [name, damage, description] = line.split("|").map((part) => part.trim());
+    return { name: name || "Arma", damage: damage || "1D6", description: description || "" };
   });
 }
 
 function parseEnemyAttacks(value) {
   return String(value || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-    const [name, damage, sanLoss] = line.split("|").map((part) => part.trim());
-    return { name: name || "Ataque", damage: damage || "1D6", sanLoss: Number(sanLoss) || 0 };
+    const [name, damage, sanLoss, description] = line.split("|").map((part) => part.trim());
+    return { name: name || "Ataque", damage: damage || "1D6", sanLoss: Number(sanLoss) || 0, description: description || "" };
   });
 }
 
@@ -207,18 +273,48 @@ function renderCombatLog() {
 
 function getCardStats(sheet, visibleOnly = false) {
   const visible = new Set(sheet.visible || []);
+  const show = (key) => !visibleOnly || visible.has(key);
   const sections = [];
-  if (!visibleOnly || visible.has("attributes")) {
+  if (sheet.actorType !== "enemy" && show("attributes")) {
     sections.push(`<section class="card-section"><h3>Atributos</h3><div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div></section>`);
   }
-  const resourceSections = RESOURCES.filter(([key]) => !(sheet.actorType === "enemy" && key === "SAN") && (!visibleOnly || visible.has(key)) && sheet.resources?.[key] !== "");
+  const resourceSections = RESOURCES.filter(([key]) => (sheet.actorType !== "enemy" || ["VIT", "TDP"].includes(key)) && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
     sections.push(`<section class="card-section"><h3>Recursos</h3><div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div></section>`);
   }
-  if ((!visibleOnly || visible.has("conditions")) && sheet.conditions?.length) {
+  if (sheet.actorType !== "enemy" && show("HDC") && sheet.combat?.hdc !== "") {
+    sections.push(`<section class="card-section"><h3>Habilidade de Combate</h3><div class="resource-list"><div><span>HDC</span><strong>${htmlEscape(sheet.combat.hdc || "—")}</strong></div></div></section>`);
+  }
+  if (sheet.actorType === "enemy" && show("ND") && sheet.combat?.nd !== "") {
+    sections.push(`<section class="card-section"><h3>Nível de Dificuldade</h3><div class="resource-list"><div><span>ND</span><strong>${htmlEscape(sheet.combat.nd || "—")}</strong></div></div></section>`);
+  }
+  if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
     sections.push(`<section class="card-section"><h3>Condições</h3><div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div></section>`);
   }
+  const psychology = [
+    ["mania", "Mania", sheet.psychology?.mania],
+    ["phobia", "Fobia", sheet.psychology?.phobia],
+    ["trauma", "Trauma", sheet.psychology?.trauma],
+  ].filter(([key, _label, value]) => sheet.actorType !== "enemy" && show(key) && value);
+  if (psychology.length) sections.push(`<section class="card-section"><h3>Manias, fobias e traumas</h3><div class="resource-list">${psychology.map(([_key, label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
+  const equipment = sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || [];
+  if (show("weapons") && equipment.length) {
+    sections.push(`<section class="card-section"><h3>${sheet.actorType === "enemy" ? "Ataques" : "Armas"}</h3><div class="card-equipment-list">${equipment.map((entry) => `<article><strong>${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}</strong>${entry.description ? `<p>${htmlEscape(entry.description)}</p>` : ""}${sheet.actorType === "enemy" && entry.sanLoss ? `<small>Perda de SAN: ${htmlEscape(entry.sanLoss)}</small>` : ""}</article>`).join("")}</div></section>`);
+  }
   return sections.join("");
+}
+
+function cardMarkup(sheet, record, item, visibleOnly = true) {
+  const visible = new Set(sheet.visible || []);
+  const show = (key) => !visibleOnly || visible.has(key);
+  const displayName = show("name") ? sheet.name || item?.name || "Sem nome" : "Ficha";
+  const archetype = show("archetype") ? sheet.archetype : "";
+  const playerName = show("playerName") ? sheet.playerName || record?.ownerName || "" : "";
+  const tags = [
+    show("race") && sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : "",
+    show("level") && sheet.level ? `<span class="chip">Nível ${htmlEscape(sheet.level)}</span>` : "",
+  ].filter(Boolean).join("");
+  return `<header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${tags ? `<div class="card-tags">${tags}</div>` : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
 
 function renderCard() {
@@ -230,21 +326,29 @@ function renderCard() {
     app.innerHTML = `<section class="card-empty"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><h1>Personagem sem ficha vinculada</h1><p>Vincule uma ficha Animadversio a este Character pelo painel da extensão.</p></section>`;
     return;
   }
-  const sheet = record.sheet;
-  app.innerHTML = `<article class="character-card"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO · ${htmlEscape(sheet.archetype || "PERSONAGEM")}</p><h1>${htmlEscape(sheet.name || item.name || "Sem nome")}</h1><p>${htmlEscape(sheet.playerName || record.ownerName || "")}</p></div></header><div class="card-tags">${sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : ""}${sheet.level ? `<span class="chip">Nível ${htmlEscape(sheet.level)}</span>` : ""}</div>${getCardStats(sheet, true)}<footer>Ficha ligada ao Character nesta cena</footer></article>`;
+  const sheet = normalizeSheet(record.sheet);
+  app.innerHTML = `<div class="card-window-tools"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><article class="character-card">${cardMarkup(sheet, record, item, true)}</article>`;
+  document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
+  document.querySelectorAll("[data-font-step]").forEach((button) => button.addEventListener("click", () => {
+    runtime.fontScale = Math.max(0.8, Math.min(1.5, Math.round((runtime.fontScale + Number(button.dataset.fontStep) * 0.1) * 10) / 10));
+    applyFontScale();
+    saveUiPreferences();
+  }));
+  document.querySelectorAll("[data-window-size]").forEach((button) => button.addEventListener("click", () => { void resizeExtensionWindow(button.dataset.windowSize); }));
 }
 
 function render() {
-  if (new URLSearchParams(window.location.search).get("mode") === "card") {
+  if (runtime.cardMode || new URLSearchParams(window.location.search).get("mode") === "card") {
     renderCard();
     return;
   }
 
   const record = activeRecord();
-  const editable = canEdit(record);
   const characters = runtime.items.filter((item) => item.layer === "CHARACTER");
   const selected = characters.find((item) => item.id === runtime.selectedItemId);
   const activeName = selected?.name || runtime.sheet.name || "Nenhum Character selecionado";
+  const actorType = runtime.sheet.actorType;
+  const isEnemy = actorType === "enemy";
   const combatants = getCombatants();
   if (!runtime.combatActorId || !combatants.some((entry) => entry.item.id === runtime.combatActorId)) {
     runtime.combatActorId = runtime.combatState.order?.[runtime.combatState.currentIndex]?.itemId || selected?.id || combatants[0]?.item.id || "";
@@ -252,41 +356,60 @@ function render() {
   const combatActor = combatants.find((entry) => entry.item.id === runtime.combatActorId);
   const targets = combatants.filter((entry) => entry.item.id !== runtime.combatActorId);
   if (!targets.some((entry) => entry.item.id === runtime.combatTargetId)) runtime.combatTargetId = targets[0]?.item.id || "";
-  const disabled = editable ? "" : "disabled";
   const status = runtime.inOwlbear
     ? `${runtime.role === "GM" ? "Mestre" : "Jogador"} · ${htmlEscape(runtime.playerName)}`
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
+  const resourceFields = RESOURCES.filter(([key]) => !isEnemy || ["VIT", "TDP"].includes(key));
+  const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
+    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "PDA", "PDS", "EXE", "ENE", "MOB"].includes(key)) return false;
+    if (!isEnemy && key === "ND") return false;
+    return true;
+  });
+  const weaponText = (runtime.sheet.weapons || []).map((weapon) => `${weapon.name}|${weapon.damage}|${weapon.description || ""}`).join("\n");
+  const attackText = (runtime.sheet.enemyAttacks || []).map((attack) => `${attack.name}|${attack.damage}|${attack.sanLoss || 0}|${attack.description || ""}`).join("\n");
+  const ownsSheet = Boolean(runtime.record?.ownerPlayerId === runtime.playerId);
+  const editableGroups = EDIT_GROUPS.filter(([key]) => canEditField(key, record));
+  const permissionNote = runtime.inOwlbear && runtime.role !== "GM"
+    ? !ownsSheet
+      ? `<p class="readonly-note">Ficha sem vínculo com você. O Mestre pode vinculá-la e liberar campos para edição.</p>`
+      : editableGroups.length
+        ? `<p class="readonly-note">O Mestre controla quais partes desta ficha você pode editar.</p>`
+        : `<p class="readonly-note">O Mestre ainda não liberou campos desta ficha para edição.</p>`
+    : "";
+  const permissionPanel = runtime.inOwlbear && runtime.role === "GM"
+    ? `<div class="permission-panel"><div class="section-heading"><div><span class="section-kicker">CONTROLE DO MESTRE</span><h2>Permissões dos jogadores</h2></div></div><p class="subtle">Marque quais partes o jogador vinculado a esta ficha pode alterar.</p><div class="visibility-grid">${EDIT_GROUPS.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-player-edit="${key}" ${runtime.settings.playerEditableFields.includes(key) ? "checked" : ""} /><span>${label}</span></label>`).join("")}</div></div>`
+    : "";
 
   app.innerHTML = `
     <div class="shell">
-      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="profile-pill">${status}</div></header>
+      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools"><div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet">
-        <div class="link-row"><div><span class="section-kicker">VÍNCULO COM A MESA</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear ? "" : "disabled"}>Vincular selecionado</button></div>
+        <div class="link-row"><div><span class="section-kicker">CHARACTER SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label>` : ""}
-        ${!editable ? `<p class="readonly-note">Esta ficha está vinculada a outro jogador. O mestre pode editar e trocar o vínculo.</p>` : ""}
-        <div class="section-heading"><div><span class="section-kicker">IDENTIFICAÇÃO</span><h2>Personagem</h2></div><span class="tiny-note">Salvamento automático</span></div>
-        <div class="form-grid identity-grid">${inputField("Nome do personagem", "name", runtime.sheet.name, { className: "wide" })}${inputField("Jogador(a)", "playerName", runtime.sheet.playerName)}${inputField("Arquétipo", "archetype", runtime.sheet.archetype)}${inputField("Raça", "race", runtime.sheet.race)}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1 })}</div>
-        <div class="section-heading"><div><span class="section-kicker">COMBATE</span><h2>Perfil e equipamentos</h2></div></div>
-        <div class="form-grid identity-grid"><label class="field"><span>Tipo de personagem</span><select data-field="actorType" ${disabled}><option value="player" ${runtime.sheet.actorType === "player" ? "selected" : ""}>Jogador</option><option value="ally" ${runtime.sheet.actorType === "ally" ? "selected" : ""}>Aliado / NPC</option><option value="enemy" ${runtime.sheet.actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label>${inputField("HDC (jogador / aliado)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0 })}${inputField("ND (inimigo)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 0 })}${inputField("Reserva máxima de EXE", "combat.exeMax", runtime.sheet.combat.exeMax, { type: "number", min: 0 })}</div>
-        <label class="field equipment-field"><span>Armas (uma por linha: nome | dano, por exemplo Colt | 1D6+9)</span><textarea data-field="weaponsText" ${disabled}>${htmlEscape((runtime.sheet.weapons || []).map((weapon) => `${weapon.name}|${weapon.damage}`).join("\n"))}</textarea></label>
-        <label class="field equipment-field"><span>Ataques inimigos (uma por linha: nome | dano | perda de SAN; exemplo Ferocidade | 1D6+1 | 1)</span><textarea data-field="attacksText" ${disabled}>${htmlEscape((runtime.sheet.enemyAttacks || []).map((attack) => `${attack.name}|${attack.damage}|${attack.sanLoss || 0}`).join("\n"))}</textarea></label>
-        <div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div>
-        <div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number" })).join("")}</div>
+        ${permissionNote}
+        <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
+        <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
+        <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
+        <div class="form-grid identity-grid"><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label>${isEnemy ? inputField("ND (apenas inimigos)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, editGroup: "combat" }) : inputField("HDC", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, editGroup: "combat" })}${!isEnemy ? inputField("Reserva máxima de EXE", "combat.exeMax", runtime.sheet.combat.exeMax, { type: "number", min: 0, editGroup: "combat" }) : ""}</div>
+        ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea></label>` : `<label class="field equipment-field"><span>Armas (uma linha: nome | dano | explicação)</span><textarea data-field="weaponsText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(weaponText)}</textarea></label>`}
+        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", editGroup: "attributes" })).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
-        <div class="form-grid resource-grid">${RESOURCES.map(([key, label]) => inputField(`${label} (${key})`, `resources.${key}`, runtime.sheet.resources[key], { type: "number" })).join("")}</div>
-        <div class="section-heading"><div><span class="section-kicker">ESTADO DO PERSONAGEM</span><h2>Condições</h2></div></div>
-        <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${disabled} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
-        <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><h2>O que aparece</h2></div><span class="tiny-note">Visível para quem abrir a carta</span></div>
-        <div class="visibility-grid">${VISIBLE_FIELDS.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${disabled} /><span>${label}</span></label>`).join("")}</div>
+        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(`${label} (${key})`, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources" })).join("")}</div>
+        <div class="section-heading"><div><span class="section-kicker">ESTADO</span><h2>Condições</h2></div></div>
+        <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
+        <div class="section-heading"><div><span class="section-kicker">CARTA DO CHARACTER</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
+        <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
+        ${permissionPanel}
         <div class="bottom-pad"></div>
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
-        <div class="section-heading roll-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div><div class="target-control"><label for="target">MS / alvo</label><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></div></div>
-        <label class="field modifier-field"><span>MOD aplicado às rolagens</span><input id="modifier" type="number" value="${htmlEscape(runtime.sheet.modifier)}" ${disabled} /></label>
-        <p class="subtle">Cada botão rola 2D6 + atributo da ficha + MOD e compara com o MS informado.</p>
-        <div class="roll-grid">${ACTIONS.map((action, index) => `<button class="roll-button" data-roll="${index}" ${disabled}><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>`).join("")}</div>
+        <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
+        <div class="target-roll-panel"><label class="field"><span>MS / alvo</span><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></label><label class="field"><span>Dados do MS</span><select id="target-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(count) === String(runtime.targetDice) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label><label class="field"><span>MOD do MS</span><input id="target-modifier" type="number" value="${htmlEscape(runtime.targetModifier)}" /></label><button class="button secondary" id="roll-target">Rolar MS alvo</button></div>
+        <p class="subtle">Role o MS com 1D6 a 6D6 + MOD, ou digite um valor. Cada ação rola 2D6 + atributo + seu MOD específico.</p>
+        <div class="roll-modifier-grid">${ACTIONS.map((action) => inputField(`MOD · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })).join("")}</div>
+        <div class="roll-grid">${ACTIONS.map((action, index) => `<button class="roll-button" data-roll="${index}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>`).join("")}</div>
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar</button></div>
         <div class="roll-results" id="roll-results">${renderRollList()}</div>
       </section>
@@ -303,25 +426,25 @@ function render() {
       <section class="tab-panel ${runtime.openTab === "card" ? "active" : ""}" data-panel="card">
         <div class="section-heading"><div><span class="section-kicker">PRÉVIA</span><h2>Carta no Character</h2></div></div>
         <p class="subtle">Selecione um Character na cena e use o botão “Vincular selecionado”. Depois, o menu do próprio Character abre esta carta durante o jogo.</p>
-        <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected)}</article></div>
+        <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.2.0</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.0</footer>
     </div>`;
 
-  if (runtime.sheet.actorType === "enemy") {
-    document.querySelector('[data-field="resources.SAN"]')?.closest("label")?.remove();
-    document.querySelector('[data-visible="SAN"]')?.closest("label")?.remove();
-  }
+  document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
   bindEvents();
-}
-
-function cardMarkup(sheet, record, item) {
-  return `<header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO · ${htmlEscape(sheet.archetype || "PERSONAGEM")}</p><h1>${htmlEscape(sheet.name || item?.name || "Novo personagem")}</h1><p>${htmlEscape(sheet.playerName || record.ownerName || "")}</p></div></header><div class="card-tags">${sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : ""}${sheet.level ? `<span class="chip">Nível ${htmlEscape(sheet.level)}</span>` : ""}</div>${getCardStats(sheet, true)}<footer>Resumo público da ficha</footer>`;
 }
 
 function renderRollList() {
   if (!runtime.rolls.length) return `<div class="empty-state"><span>2D6</span><p>As rolagens feitas aqui aparecem neste painel.</p></div>`;
-  return runtime.rolls.slice(0, 12).map((roll) => `<article class="roll-result ${roll.success ? "success" : "failure"}"><div><strong>${htmlEscape(roll.characterName)} · ${htmlEscape(roll.action)}</strong><small>${htmlEscape(roll.playerName)} · ${htmlEscape(roll.time)}</small></div><div class="roll-total"><span>${roll.die1} + ${roll.die2} + ${roll.attributeValue} + ${roll.modifier}</span><strong>${roll.total}</strong><small>${roll.success ? `Sucesso · MS ${roll.target}` : `Abaixo do MS ${roll.target}`}</small></div></article>`).join("");
+  return runtime.rolls.slice(0, 12).map((roll) => {
+    const dice = Array.isArray(roll.dice) ? roll.dice.join(" + ") : [roll.die1, roll.die2].filter((value) => value !== undefined).join(" + ");
+    const attribute = roll.attributeName ? ` + ${roll.attributeName} ${roll.attributeValue}` : roll.attributeValue !== undefined ? ` + ${roll.attributeValue}` : "";
+    const modifierValue = Number(roll.modifier) || 0;
+    const modifier = modifierValue ? ` ${modifierValue > 0 ? "+" : "−"} MOD ${Math.abs(modifierValue)}` : "";
+    const result = roll.isTargetRoll ? `MS sorteada: ${roll.total}` : roll.success ? `Sucesso · MS ${roll.target}` : `Abaixo do MS ${roll.target}`;
+    return `<article class="roll-result ${roll.isTargetRoll ? "neutral" : roll.success ? "success" : "failure"}"><div><strong>${htmlEscape(roll.characterName)} · ${htmlEscape(roll.action)}</strong><small>${htmlEscape(roll.playerName)} · ${htmlEscape(roll.time)}</small></div><div class="roll-total"><span>${htmlEscape(dice)}${htmlEscape(attribute)}${htmlEscape(modifier)}</span><strong>${htmlEscape(roll.total)}</strong><small>${htmlEscape(result)}</small></div></article>`;
+  }).join("");
 }
 
 function renderStartupLoading() {
@@ -354,17 +477,31 @@ function bindEvents() {
   }));
 
   document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
-    if (runtime.record?.ownerPlayerId && !canEdit()) { render(); return; }
+    const editGroup = input.dataset.editGroup || "identity";
+    if (!canEditField(editGroup)) { render(); return; }
     const [group, key] = input.dataset.field.split(".");
     if (input.dataset.field === "weaponsText") runtime.sheet.weapons = parseWeapons(input.value);
     else if (input.dataset.field === "attacksText") runtime.sheet.enemyAttacks = parseEnemyAttacks(input.value);
+    else if (input.dataset.field === "actorType") {
+      runtime.sheet.actorType = input.value;
+      if (input.value === "enemy") {
+        runtime.sheet.combat.hdc = "";
+        runtime.sheet.combat.exeMax = "";
+        runtime.sheet.resources.SAN = "";
+      } else {
+        runtime.sheet.combat.nd = "";
+      }
+      scheduleSave();
+      render();
+      return;
+    }
     else if (key) runtime.sheet[group][key] = input.value;
     else runtime.sheet[group] = input.value;
     scheduleSave();
   }));
 
   document.querySelectorAll("[data-condition]").forEach((input) => input.addEventListener("change", () => {
-    if (runtime.record?.ownerPlayerId && !canEdit()) { render(); return; }
+    if (!canEditField("conditions")) { render(); return; }
     const condition = input.dataset.condition;
     runtime.sheet.conditions = input.checked
       ? [...new Set([...runtime.sheet.conditions, condition])]
@@ -373,7 +510,7 @@ function bindEvents() {
   }));
 
   document.querySelectorAll("[data-visible]").forEach((input) => input.addEventListener("change", () => {
-    if (runtime.record?.ownerPlayerId && !canEdit()) { render(); return; }
+    if (!canEditField("cardVisibility")) { render(); return; }
     const key = input.dataset.visible;
     runtime.sheet.visible = input.checked
       ? [...new Set([...runtime.sheet.visible, key])]
@@ -382,11 +519,27 @@ function bindEvents() {
   }));
 
   document.querySelector("#target")?.addEventListener("input", (event) => { runtime.target = event.target.value; });
-  document.querySelector("#modifier")?.addEventListener("input", (event) => {
-    if (runtime.record?.ownerPlayerId && !canEdit()) { render(); return; }
-    runtime.sheet.modifier = event.target.value;
-    scheduleSave();
-  });
+  document.querySelector("#target-dice")?.addEventListener("change", (event) => { runtime.targetDice = event.target.value; });
+  document.querySelector("#target-modifier")?.addEventListener("input", (event) => { runtime.targetModifier = event.target.value; });
+  document.querySelector("#roll-target")?.addEventListener("click", performTargetRoll);
+  document.querySelectorAll("[data-player-edit]").forEach((input) => input.addEventListener("change", async () => {
+    if (runtime.role !== "GM") return;
+    const key = input.dataset.playerEdit;
+    runtime.settings.playerEditableFields = input.checked
+      ? [...new Set([...runtime.settings.playerEditableFields, key])]
+      : runtime.settings.playerEditableFields.filter((entry) => entry !== key);
+    await saveSettings();
+    runtime.notice = "Permissões de edição atualizadas para esta sala.";
+    render();
+  }));
+  document.querySelectorAll("[data-font-step]").forEach((button) => button.addEventListener("click", () => {
+    runtime.fontScale = Math.max(0.8, Math.min(1.5, Math.round((runtime.fontScale + Number(button.dataset.fontStep) * 0.1) * 10) / 10));
+    applyFontScale();
+    saveUiPreferences();
+  }));
+  document.querySelectorAll("[data-window-size]").forEach((button) => button.addEventListener("click", () => {
+    void resizeExtensionWindow(button.dataset.windowSize);
+  }));
   document.querySelector("#owner-select")?.addEventListener("change", async (event) => {
     if (runtime.record) {
       runtime.record.ownerPlayerId = event.target.value;
@@ -431,12 +584,58 @@ function bindEvents() {
 }
 
 function scheduleSave() {
+  runtime.dirty = true;
   window.clearTimeout(runtime.dirtyTimer);
   runtime.dirtyTimer = window.setTimeout(async () => {
     await saveCurrentRecord();
+    runtime.dirty = false;
     const preview = document.querySelector(".card-preview .character-card");
     if (preview) preview.innerHTML = cardMarkup(runtime.sheet, activeRecord(), runtime.items.find((item) => item.id === runtime.selectedItemId));
   }, 450);
+}
+
+async function flushPendingSave() {
+  if (!runtime.dirty) return;
+  window.clearTimeout(runtime.dirtyTimer);
+  await saveCurrentRecord();
+  runtime.dirty = false;
+}
+
+async function saveSettings() {
+  if (!runtime.inOwlbear || runtime.role !== "GM") return;
+  await OBR.scene.setMetadata({ [SETTINGS_KEY]: runtime.settings });
+}
+
+function applyFontScale() {
+  document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
+}
+
+function saveUiPreferences() {
+  localStorage.setItem(UI_PREF_KEY, JSON.stringify({ fontScale: runtime.fontScale, width: runtime.windowWidth, height: runtime.windowHeight }));
+}
+
+async function resizeExtensionWindow(mode) {
+  if (mode === "maximize") {
+    runtime.windowWidth = 1100;
+    runtime.windowHeight = 1000;
+  } else {
+    const direction = mode === "larger" ? 1 : -1;
+    runtime.windowWidth = Math.max(420, Math.min(1100, runtime.windowWidth + direction * 120));
+    runtime.windowHeight = Math.max(480, Math.min(1000, runtime.windowHeight + direction * 120));
+  }
+  saveUiPreferences();
+  if (!runtime.inOwlbear) return;
+  try {
+    if (runtime.popoverId) {
+      await OBR.popover.setWidth(runtime.popoverId, runtime.windowWidth);
+      await OBR.popover.setHeight(runtime.popoverId, runtime.windowHeight);
+    } else {
+      await OBR.action.setWidth(runtime.windowWidth);
+      await OBR.action.setHeight(runtime.windowHeight);
+    }
+  } catch (error) {
+    console.warn("Não foi possível redimensionar a janela da extensão", error);
+  }
 }
 
 async function saveCurrentRecord() {
@@ -449,7 +648,8 @@ async function saveCurrentRecord() {
   if (!selected) return;
   const sheet = normalizeSheet(runtime.sheet);
   const record = {
-    ...(selected.metadata?.[META_KEY] || runtime.record || {}),
+    ...(selected.metadata?.[META_KEY] || {}),
+    ...(runtime.record || {}),
     sheet: structuredClone(sheet),
   };
   await OBR.scene.items.updateItems([selected], (items) => {
@@ -485,9 +685,7 @@ function applyCharacterLabel(item, sheet) {
   if (!item.metadata[LABEL_KEY]) {
     item.metadata[LABEL_KEY] = { text: item.text || null, textItemType: item.textItemType || null };
   }
-  const vit = sheet.resources?.VIT;
-  const san = sheet.actorType === "enemy" ? "" : sheet.resources?.SAN;
-  const label = [`VIT ${vit === "" || vit === undefined ? "—" : vit}`, ...(san === "" || san === undefined ? [] : [`SAN ${san}`])].join(" · ");
+  const label = characterLabelText(sheet);
   item.text = {
     type: "PLAIN",
     plainText: label,
@@ -508,6 +706,20 @@ function applyCharacterLabel(item, sheet) {
     },
   };
   item.textItemType = "LABEL";
+}
+
+function characterLabelText(sheet) {
+  const vit = sheet.resources?.VIT;
+  const san = sheet.actorType === "enemy" ? "" : sheet.resources?.SAN;
+  return [`VIT ${vit === "" || vit === undefined ? "—" : vit}`, ...(san === "" || san === undefined ? [] : [`SAN ${san}`])].join(" · ");
+}
+
+async function ensureCharacterLabel(item, sheet) {
+  if (item?.type !== "IMAGE" || item.text?.plainText === characterLabelText(sheet) && item.textItemType === "LABEL") return;
+  await OBR.scene.items.updateItems([item], (items) => {
+    for (const character of items) applyCharacterLabel(character, sheet);
+  });
+  await refreshItems();
 }
 
 async function refreshItems() {
@@ -554,33 +766,67 @@ async function linkSelectedCharacter() {
     render();
     return;
   }
+  await activateCharacter(item, true);
+}
+
+async function activateCharacter(item, forceLink = false) {
+  if (!item || item.layer !== "CHARACTER") return;
+  await flushPendingSave();
+  runtime.selectedItemId = item.id;
   const existing = item.metadata?.[META_KEY];
   if (existing?.ownerPlayerId && existing.ownerPlayerId !== runtime.playerId && runtime.role !== "GM") {
-    runtime.notice = "Este Character já pertence a outro jogador. Peça ao mestre para alterar o vínculo.";
+    runtime.record = existing;
+    runtime.sheet = normalizeSheet(existing.sheet || blankSheet(item.name));
+    runtime.notice = "Ficha de outro jogador aberta em modo de leitura.";
     render();
     return;
   }
-  runtime.selectedItemId = item.id;
-  runtime.sheet = structuredClone(existing?.sheet || runtime.sheet);
-  const ownerId = runtime.role === "GM" ? document.querySelector("#owner-select")?.value || "" : runtime.playerId;
-  const owner = runtime.players.find((person) => person.id === ownerId) || (ownerId === runtime.playerId ? { name: runtime.playerName } : null);
-  runtime.record = {
-    ...(existing || {}),
-    linked: true,
-    ownerPlayerId: ownerId,
-    ownerName: owner?.name || "",
-    sheet: structuredClone(runtime.sheet),
-  };
-  await OBR.scene.items.updateItems([item], (items) => {
-    for (const character of items) {
-      character.metadata = character.metadata || {};
-      character.metadata[META_KEY] = runtime.record;
-      applyCharacterLabel(character, runtime.sheet);
+  if (existing?.sheet) {
+    runtime.record = existing;
+    runtime.sheet = normalizeSheet(existing.sheet);
+    runtime.notice = "";
+    if (runtime.role !== "GM" && !existing.ownerPlayerId && forceLink) {
+      runtime.record.ownerPlayerId = runtime.playerId;
+      runtime.record.ownerName = runtime.playerName;
+      await OBR.scene.items.updateItems([item], (items) => {
+        for (const character of items) character.metadata[META_KEY] = runtime.record;
+      });
+      await refreshItems();
     }
-  });
-  runtime.notice = `Ficha vinculada ao Character “${item.name || runtime.sheet.name || "Personagem"}”.`;
-  await refreshItems();
+    if (runtime.role === "GM" || runtime.record?.ownerPlayerId === runtime.playerId) {
+      await ensureCharacterLabel(item, runtime.sheet);
+    }
+  } else if (runtime.role === "GM") {
+    runtime.record = { linked: true, ownerPlayerId: "", ownerName: "", sheet: blankSheet(item.name || "") };
+    runtime.sheet = normalizeSheet(runtime.record.sheet);
+    await OBR.scene.items.updateItems([item], (items) => {
+      for (const character of items) {
+        character.metadata = character.metadata || {};
+        character.metadata[META_KEY] = runtime.record;
+        applyCharacterLabel(character, runtime.sheet);
+      }
+    });
+    await refreshItems();
+    runtime.notice = `Ficha nova criada e vinculada a “${item.name || "Character"}”. Escolha o tipo de ficha e preencha os dados.`;
+  } else {
+    runtime.record = null;
+    runtime.sheet = blankSheet(item.name || "");
+    runtime.notice = "Este Character ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
+  }
   render();
+}
+
+async function handlePlayerSelection(player) {
+  if (runtime.cardMode) return;
+  const ids = Array.isArray(player?.selection) ? player.selection : await OBR.player.getSelection();
+  const selectedId = ids?.[0];
+  if (!selectedId || selectedId === runtime.selectedItemId) return;
+  let item = runtime.items.find((candidate) => candidate.id === selectedId && candidate.layer === "CHARACTER");
+  if (!item) {
+    await refreshItems();
+    item = runtime.items.find((candidate) => candidate.id === selectedId && candidate.layer === "CHARACTER");
+  }
+  if (item) await activateCharacter(item);
 }
 
 function randomD6() {
@@ -647,6 +893,15 @@ async function startCombatRound() {
   const combatants = getCombatants();
   if (!combatants.length) {
     runtime.notice = "Vincule Characters e preencha HDC ou ND antes de rolar a iniciativa.";
+    render();
+    return;
+  }
+  const missingInitiative = combatants.filter(({ sheet }) => {
+    const value = sheet.actorType === "enemy" ? sheet.combat.nd : sheet.combat.hdc;
+    return value === "" || value === null || value === undefined || !Number.isFinite(Number(value));
+  });
+  if (missingInitiative.length) {
+    runtime.notice = `Preencha ${missingInitiative.map(({ sheet, item }) => `${sheet.actorType === "enemy" ? "ND" : "HDC"} de ${sheet.name || item.name}`).join(", ")} antes de rolar a iniciativa.`;
     render();
     return;
   }
@@ -800,10 +1055,10 @@ function currentMS(enemy) {
   return Math.max(0, baseND - reduction) * 3;
 }
 
-function rollActionCheck(combatant, attribute, target) {
+function rollActionCheck(combatant, attribute, target, modifierKey) {
   const dice = rollDice(2);
   const attributeValue = Number(combatant.sheet.attributes[attribute]) || 0;
-  const modifier = Number(combatant.sheet.modifier) || 0;
+  const modifier = Number(combatant.sheet.modifiers?.[modifierKey]) || 0;
   const total = dice.total + attributeValue + modifier;
   return { dice, attributeValue, modifier, total, target, success: total >= target };
 }
@@ -817,7 +1072,7 @@ async function resolveAutodefense(actor, target, state) {
     target.sheet.combat.pendingND = 0;
     await saveSheetForItem(target.item.id, target.sheet);
   }
-  const check = rollActionCheck(actor, "DES", ms);
+  const check = rollActionCheck(actor, "DES", ms, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
   combatLog(state, `${actor.sheet.name || actor.item.name} escolhe ${story} e faz Autodefesa: 2D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + MOD ${check.modifier} = ${check.total} contra MS ${ms}: ${check.success ? "sucesso" : "falha"}.`);
   if (check.success) applyDefenseBonuses(actor, check, state, Number(state.round) + (state.order?.[state.currentIndex]?.itemId === actor.item.id ? 1 : 0));
@@ -850,14 +1105,14 @@ async function resolvePlayerAttack(actor, target, state) {
     target.sheet.combat.pendingND = 0;
     await saveSheetForItem(target.item.id, target.sheet);
   }
-  const check = rollActionCheck(actor, "VIG", ms);
+  const check = rollActionCheck(actor, "VIG", ms, "attack");
   combatLog(state, `${actor.sheet.name || actor.item.name} ataca ${target.sheet.name || target.item.name}: 2D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + MOD ${check.modifier} = ${check.total} contra MS ${ms}: ${check.success ? "acerto" : "errou"}.`);
   if (!check.success) return;
   const weaponIndex = Number(document.querySelector("#combat-weapon")?.value) || 0;
   const weapon = actor.sheet.weapons[weaponIndex] || { name: "Dano manual", damage: "1D6" };
   const location = randomD6();
   let damage = rollDamageExpression(weapon.damage);
-  const modifier = Number(actor.sheet.modifier) || 0;
+  const modifier = Number(actor.sheet.modifiers?.attack) || 0;
   const protection = Math.max(0, (Number(target.sheet.resources.TDP) || 0) - (Number(target.sheet.combat.pendingTDP) || 0) + (Number(target.sheet.combat.bonusTDP) || 0) + (Number(target.sheet.combat.pendingReduction) || 0));
   let finalDamage = Math.max(0, damage.total + modifier - protection);
   let description = `${weapon.name}: ${damage.detail} (${damage.total}) + MOD ${modifier} − TDP ${protection}`;
@@ -914,7 +1169,7 @@ async function resolveEnemyAttack(actor, target, state) {
     actor.sheet.combat.pendingND = 0;
     await saveSheetForItem(actor.item.id, actor.sheet);
   }
-  const defense = rollActionCheck(target, "DES", ms);
+  const defense = rollActionCheck(target, "DES", ms, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
   combatLog(state, `${actor.sheet.name || actor.item.name} usa ${attack.name} (${attack.damage}). ${target.sheet.name || target.item.name} escolhe ${story} e tenta Autodefesa: 2D6 (${defense.dice.dice.join("+")}) + DES ${defense.attributeValue} + MOD ${defense.modifier} = ${defense.total} contra MS ${ms}: ${defense.success ? "evitou o ataque" : "falhou"}.`);
   if (defense.success) {
@@ -924,7 +1179,7 @@ async function resolveEnemyAttack(actor, target, state) {
   }
   const location = randomD6();
   const damage = rollDamageExpression(attack.damage);
-  const modifier = Number(actor.sheet.modifier) || 0;
+  const modifier = Number(actor.sheet.modifiers?.attack) || 0;
   const protection = Math.max(0, (Number(target.sheet.resources.TDP) || 0) - (Number(target.sheet.combat.pendingTDP) || 0) + (Number(target.sheet.combat.bonusTDP) || 0) + (Number(target.sheet.combat.pendingReduction) || 0));
   let finalDamage = Math.max(0, damage.total + modifier - protection);
   let detail = `${damage.detail} (${damage.total}) + MOD ${modifier} − TDP ${protection}`;
@@ -961,7 +1216,7 @@ async function resolveHelp(actor, target, state) {
   const msRoll = rollDice(count);
   const dice = rollDice(2);
   const attributeValue = Number(actor.sheet.attributes.IND) || 0;
-  const modifier = Number(actor.sheet.modifier) || 0;
+  const modifier = Number(actor.sheet.modifiers?.help) || 0;
   const total = dice.total + attributeValue + modifier;
   combatLog(state, `${actor.sheet.name || actor.item.name} tenta Ajuda: 2D6 (${dice.dice.join("+")}) + IND ${attributeValue} + MOD ${modifier} = ${total}; MS aleatória ${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}: ${total >= msRoll.total ? "sucesso" : "falhou"}.`);
   if (total < msRoll.total) return;
@@ -1000,13 +1255,14 @@ async function performRoll(actionIndex) {
   const die1 = randomD6();
   const die2 = randomD6();
   const attributeValue = Number(runtime.sheet.attributes[action.attribute]) || 0;
-  const modifier = Number(runtime.sheet.modifier) || 0;
+  const modifier = Number(runtime.sheet.modifiers?.[action.key]) || 0;
   const target = Number(runtime.target) || 0;
   const total = die1 + die2 + attributeValue + modifier;
   const roll = {
     die1,
     die2,
     attributeValue,
+    attributeName: action.attribute,
     modifier,
     total,
     target,
@@ -1024,7 +1280,32 @@ async function performRoll(actionIndex) {
   }
 }
 
+async function performTargetRoll() {
+  const count = Math.max(1, Math.min(6, Number(runtime.targetDice) || 1));
+  const dice = rollDice(count);
+  const modifier = Number(runtime.targetModifier) || 0;
+  const total = dice.total + modifier;
+  runtime.target = String(total);
+  const targetInput = document.querySelector("#target");
+  if (targetInput) targetInput.value = runtime.target;
+  const roll = {
+    dice: dice.dice,
+    modifier,
+    total,
+    isTargetRoll: true,
+    action: "MS alvo",
+    characterName: runtime.sheet.name || "Mestre",
+    playerName: runtime.playerName,
+    time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
+  };
+  runtime.rolls.unshift(roll);
+  const resultNode = document.querySelector("#roll-results");
+  if (resultNode) resultNode.innerHTML = renderRollList();
+  if (runtime.inOwlbear) await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, roll, { destination: "REMOTE" });
+}
+
 async function setupOwlbear() {
+  readUiPreferences();
   if (!OBR.isAvailable) {
     runtime.startupStep = "abrindo a prévia local";
     runtime.record = readLocalRecord();
@@ -1046,31 +1327,42 @@ async function setupOwlbear() {
 
   const query = new URLSearchParams(window.location.search);
   const cardId = query.get("itemId");
+  runtime.cardMode = query.get("mode") === "card";
+  runtime.popoverId = query.get("popoverId") || "";
   const requestedAction = query.get("action");
   runtime.openTab = requestedAction === "roll" ? "rolls" : ["attack", "initiative"].includes(requestedAction) ? "combat" : "sheet";
-  if (cardId) runtime.combatActorId = cardId;
-  if (cardId) {
-    runtime.selectedItemId = cardId;
-  } else {
-    const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId);
-    const selection = await OBR.player.getSelection();
-    const selected = runtime.items.find((item) => item.id === selection?.[0] && item.layer === "CHARACTER");
-    const active = runtime.role === "GM" ? selected || owned : owned || selected;
-    if (active) runtime.selectedItemId = active.id;
-  }
-  const current = runtime.items.find((item) => item.id === runtime.selectedItemId);
-  if (current?.metadata?.[META_KEY]) {
-    runtime.record = current.metadata[META_KEY];
-    runtime.sheet = normalizeSheet(runtime.record.sheet || blankSheet());
-  } else if (!current) {
-    runtime.record = null;
-  }
   const sceneMetadata = await OBR.scene.getMetadata();
+  runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
   runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], ...(sceneMetadata?.[COMBAT_KEY] || {}) };
+
+  const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId);
+  const selection = await OBR.player.getSelection();
+  const selected = runtime.items.find((item) => item.id === selection?.[0] && item.layer === "CHARACTER");
+  const current = runtime.items.find((item) => item.id === cardId && item.layer === "CHARACTER") || selected || owned;
+  if (current) {
+    runtime.selectedItemId = current.id;
+    runtime.combatActorId = requestedAction === "initiative" ? runtime.combatActorId : runtime.combatActorId || current.id;
+    if (runtime.cardMode) {
+      runtime.record = current.metadata?.[META_KEY] || null;
+      runtime.sheet = normalizeSheet(runtime.record?.sheet || blankSheet(current.name || ""));
+    } else {
+      await activateCharacter(current);
+    }
+  } else {
+    runtime.record = null;
+    runtime.sheet = normalizeSheet(blankSheet());
+  }
+
+  if (!runtime.popoverId) {
+    try {
+      await OBR.action.setWidth(runtime.windowWidth);
+      await OBR.action.setHeight(runtime.windowHeight);
+    } catch { /* a janela de ação pode não estar aberta neste instante */ }
+  }
 
   const publicBase = new URL(import.meta.env.BASE_URL, window.location.href);
   const iconUrl = new URL("Animadversio.webp", publicBase).href;
-  if (!cardId) {
+  if (!runtime.cardMode) {
     runtime.startupStep = "preparando as opções dos personagens";
     try {
       try { await OBR.contextMenu.remove(`${EXTENSION_ID}/character-menu`); } catch { /* remove o menu da versão anterior */ }
@@ -1090,15 +1382,15 @@ async function setupOwlbear() {
             const character = context.items.find((item) => item.layer === "CHARACTER");
             if (!character) return;
             if (entry.action === "initiative") void startCombatRound();
-            const path = entry.mode === "card"
-              ? `index.html?mode=card&itemId=${encodeURIComponent(character.id)}`
-              : `index.html?action=${entry.action}&itemId=${encodeURIComponent(character.id)}`;
             const popoverId = `${EXTENSION_ID}/${entry.key}/${character.id}`;
+            const path = entry.mode === "card"
+              ? `index.html?mode=card&itemId=${encodeURIComponent(character.id)}&popoverId=${encodeURIComponent(popoverId)}`
+              : `index.html?action=${entry.action}&itemId=${encodeURIComponent(character.id)}&popoverId=${encodeURIComponent(popoverId)}`;
             OBR.popover.open({
               id: popoverId,
               url: new URL(path, publicBase).href,
-              width: entry.key === "card" ? 320 : 520,
-              height: entry.key === "card" ? 420 : 720,
+              width: entry.key === "card" ? Math.min(runtime.windowWidth, 480) : runtime.windowWidth,
+              height: entry.key === "card" ? Math.min(runtime.windowHeight, 720) : runtime.windowHeight,
               anchorElementId: elementId,
             });
           },
@@ -1114,16 +1406,19 @@ async function setupOwlbear() {
   OBR.scene.items.onChange((items) => {
     runtime.items = items;
     const item = items.find((candidate) => candidate.id === runtime.selectedItemId);
-    if (item?.metadata?.[META_KEY]) {
+    if (item?.metadata?.[META_KEY] && !runtime.dirty) {
       runtime.record = item.metadata[META_KEY];
       runtime.sheet = normalizeSheet(runtime.record.sheet || blankSheet());
+      render();
     }
   });
+  OBR.player.onChange((player) => { void handlePlayerSelection(player); });
   OBR.scene.onMetadataChange((metadata) => {
+    runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
     if (metadata?.[COMBAT_KEY]) {
       runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], ...metadata[COMBAT_KEY] };
-      if (runtime.openTab === "combat") render();
     }
+    render();
   });
   OBR.broadcast.onMessage(BROADCAST_CHANNEL, ({ data }) => {
     if (!data?.action || !Number.isFinite(data.total)) return;
