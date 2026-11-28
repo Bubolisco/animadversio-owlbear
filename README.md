@@ -56,19 +56,3 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 ### Observações da versão 0.3.7
 
 - A ficha ganhou abas de Feitiços e Habilidades, com edição de categoria, nível, custos, testes, descrições e efeitos. O Mestre pode controlar a edição por grupo e escolher o que aparece na carta.
-
-### Observações da versão 0.3.6
-
-- As fichas vinculadas ficam nos metadados das peças de personagem da cena. Há fichas separadas para Personagem, NPC e Inimigo, e a ficha acompanha a peça selecionada.
-- A interface e as cartas usam “Personagem”. Habilidade de Combate (HDC), Nível de Dificuldade (ND), Margem de Sucesso (MS) e Modificador (MOD) aparecem com seus nomes explicados.
-- A ficha coloca Taxa de Proteção (TDP) junto de HDC ou ND. Os recursos editáveis são Vitalidade (VIT), Sanidade (SAN), Execução (EXE), Energia (ENE/MANA), Mobilidade (MOB), Fortúnio (FOR), Maldição (MAL) e Habilidade (HAB); PDA e PDS não aparecem.
-- A ficha tem abas separadas para os dados, Inventário, Antecedentes e Descrição. O conteúdo pode ser editado conforme as permissões configuradas pelo Mestre; o Mestre também escolhe se essas seções aparecem na carta.
-- Na carta, Antecedentes e Descrição começam recolhidos e podem ser expandidos pelo leitor.
-- A aba Rolagens tem modificadores separados para cada ação, incluindo Sentido Apurado e Manipulação, ambas com 2D6 + Sorte + modificador. O alvo pode ser digitado ou sorteado com 1D6 a 6D6 + modificador.
-- O Mestre escolhe o que aparece na carta, incluindo Arquétipo, HDC ou ND, TDP, traços psicológicos e armas ou ataques com explicações. Também pode liberar edição por grupos para o jogador vinculado.
-- O menu de contexto da peça oferece “Rolar Dados”, “Rolar Iniciativa” (mestre), “Efetuar ataque” e abrir a ficha.
-- Iniciativa: 1D6 + HDC para jogadores e aliados; 1D6 + ND para inimigos. Empates são rerrolados automaticamente. Ao encerrar o último turno, EXE retorna ao máximo e uma nova rodada começa.
-- Ataques e autodefesas seguem as rolagens da ficha; o dano de armas recebe MOD e é reduzido por TDP. As regiões de dano localizado aplicam efeitos imediatos ou no próximo turno conforme as regras.
-- Nome, VIT e SAN do personagem aparecem na legenda do token; inimigos exibem nome e VIT.
-- A interface permite ajustar o tamanho do texto e da janela. A posição e o modo das janelas continuam sob controle do Owlbear.
-- A prévia local continua disponível fora do Owlbear. O ícone WebP e as logos SVG oficiais estão incluídos.
