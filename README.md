@@ -48,7 +48,7 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
-### Observações da versão 0.3.0
+### Observações da versão 0.3.1
 
 - As fichas vinculadas são guardadas nos metadados dos Characters da cena. O combate e a ordem de iniciativa são guardados nos metadados da cena para sincronizar a mesa.
 - Há fichas separadas para Personagem, NPC e Inimigo. Personagem e NPC usam HDC; somente Inimigos usam ND. A ficha troca ao selecionar um Character e o Mestre recebe uma ficha nova vinculada ao selecionar um Character sem ficha.
@@ -66,4 +66,4 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 - A interface preserva uma ficha local de prévia fora do Owlbear. O ícone WebP e as logos SVG oficiais estão incluídos.
 - Se a inicialização falhar, a tela mostra a etapa e os detalhes do erro para facilitar o diagnóstico.
 - Os limiares da ficha também se aplicam: ataque 12+ triplica o dano, 15+ acrescenta 1D6 e 18+ faz o alvo perder o próximo turno; Autodefesa 12+/15+/18+ concede ataque extra, 2D6 de TDP provisório e resultado no próximo DDC; Ajuda 12+/15+/18+ concede 2D6 de dano no próximo ataque, cura adicional de 1D6 e redução adicional de dano de 1D6. Efeitos específicos de armas e condições que variam por carta continuam descritos na ficha.
-- A versão 0.3.0 reúne fichas por tipo, troca automática por seleção, permissões de edição, rolagens configuráveis, carta controlada pelo Mestre, iniciativa e resolução automática das ações de combate comuns.
+- A versão 0.3.1 reúne fichas por tipo, troca automática por seleção, permissões de edição, rolagens configuráveis, carta controlada pelo Mestre, iniciativa e resolução automática das ações de combate comuns. A legenda VIT/SAN é construída pelo SDK do Owlbear para manter o formato de texto aceito pela cena.

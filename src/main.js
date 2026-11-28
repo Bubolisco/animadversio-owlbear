@@ -1,4 +1,4 @@
-import OBR from "@owlbear-rodeo/sdk";
+import OBR, { buildImage } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
@@ -428,7 +428,7 @@ function render() {
         <p class="subtle">Selecione um Character na cena e use o botão “Vincular selecionado”. Depois, o menu do próprio Character abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.0</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.3.1</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -656,11 +656,11 @@ async function saveCurrentRecord() {
     for (const item of items) {
       item.metadata = item.metadata || {};
       item.metadata[META_KEY] = record;
-      applyCharacterLabel(item, sheet);
     }
   });
   runtime.record = record;
   await refreshItems();
+  await ensureCharacterLabel(runtime.items.find((item) => item.id === selected.id), sheet);
 }
 
 async function saveSheetForItem(itemId, sourceSheet, recordPatch = {}) {
@@ -672,11 +672,11 @@ async function saveSheetForItem(itemId, sourceSheet, recordPatch = {}) {
     for (const item of items) {
       item.metadata = item.metadata || {};
       item.metadata[META_KEY] = record;
-      applyCharacterLabel(item, sheet);
     }
   });
   if (itemId === runtime.selectedItemId) runtime.record = record;
   await refreshItems();
+  await ensureCharacterLabel(runtime.items.find((item) => item.id === itemId), sheet);
 }
 
 function applyCharacterLabel(item, sheet) {
@@ -686,26 +686,25 @@ function applyCharacterLabel(item, sheet) {
     item.metadata[LABEL_KEY] = { text: item.text || null, textItemType: item.textItemType || null };
   }
   const label = characterLabelText(sheet);
-  item.text = {
-    type: "PLAIN",
-    plainText: label,
-    width: "AUTO",
-    height: "AUTO",
-    style: {
-      fillColor: "#fff4df",
-      fillOpacity: 1,
-      strokeColor: "#171515",
-      strokeOpacity: 1,
-      strokeWidth: 3,
-      textAlign: "CENTER",
-      textAlignVertical: "MIDDLE",
-      fontFamily: "Arial",
-      fontSize: 12,
-      fontWeight: 700,
-      padding: 4,
-    },
-  };
-  item.textItemType = "LABEL";
+  const labelImage = buildImage(item.image, item.grid)
+    .plainText(label)
+    .textItemType("LABEL")
+    .textWidth("AUTO")
+    .textHeight("AUTO")
+    .textFillColor("#fff4df")
+    .textFillOpacity(1)
+    .textStrokeColor("#171515")
+    .textStrokeOpacity(1)
+    .textStrokeWidth(3)
+    .textAlign("CENTER")
+    .textAlignVertical("MIDDLE")
+    .fontFamily("Arial")
+    .fontSize(12)
+    .fontWeight(700)
+    .textPadding(4)
+    .build();
+  item.text = labelImage.text;
+  item.textItemType = labelImage.textItemType;
 }
 
 function characterLabelText(sheet) {
@@ -716,10 +715,15 @@ function characterLabelText(sheet) {
 
 async function ensureCharacterLabel(item, sheet) {
   if (item?.type !== "IMAGE" || item.text?.plainText === characterLabelText(sheet) && item.textItemType === "LABEL") return;
-  await OBR.scene.items.updateItems([item], (items) => {
-    for (const character of items) applyCharacterLabel(character, sheet);
-  });
-  await refreshItems();
+  try {
+    await OBR.scene.items.updateItems([item], (items) => {
+      for (const character of items) applyCharacterLabel(character, sheet);
+    });
+    await refreshItems();
+  } catch (error) {
+    console.warn("A ficha foi salva, mas o Owlbear recusou a legenda VIT/SAN do token.", error);
+    runtime.notice = "Ficha carregada. Não foi possível atualizar a legenda VIT/SAN do token; os demais dados foram preservados.";
+  }
 }
 
 async function refreshItems() {
@@ -803,11 +807,11 @@ async function activateCharacter(item, forceLink = false) {
       for (const character of items) {
         character.metadata = character.metadata || {};
         character.metadata[META_KEY] = runtime.record;
-        applyCharacterLabel(character, runtime.sheet);
       }
     });
     await refreshItems();
     runtime.notice = `Ficha nova criada e vinculada a “${item.name || "Character"}”. Escolha o tipo de ficha e preencha os dados.`;
+    await ensureCharacterLabel(runtime.items.find((candidate) => candidate.id === item.id), runtime.sheet);
   } else {
     runtime.record = null;
     runtime.sheet = blankSheet(item.name || "");
