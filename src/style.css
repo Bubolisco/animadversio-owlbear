@@ -343,6 +343,12 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .token-info-grid > div { display: grid; gap: 5px; min-height: 58px; align-content: center; padding: 10px; border: 1px solid #66533a; border-radius: 9px; background: #17151488; }
 .token-info-grid span { color: var(--gold); font-size: 12px; font-weight: 700; }
 .token-info-grid strong { font-size: 19px; overflow-wrap: anywhere; }
+.token-condition-strip { display: grid; gap: 7px; padding: 10px; border: 1px solid #66533a; border-radius: 10px; background: #17151488; }
+.token-condition-strip > strong { color: var(--gold); font-size: 12px; }
+.token-condition-strip > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.token-condition-strip span { display: grid; min-width: 66px; justify-items: center; gap: 4px; padding: 6px; border: 1px solid #66533a; border-radius: 8px; background: #211d1b; }
+.token-condition-strip img { width: 30px; height: 30px; object-fit: contain; filter: drop-shadow(0 1px 2px #000b); }
+.token-condition-strip small { color: #e9dfd3; font-size: 10px; text-align: center; }
 
 @media (max-width: 540px) {
   .shell { padding: 12px 10px 30px; }

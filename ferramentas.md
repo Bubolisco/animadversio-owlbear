@@ -1,7 +1,7 @@
 # Ferramentas, funções e regras da extensão
 
 **Projeto:** Animadversio – Apoio de Mesa para Owlbear Rodeo  
-**Versão conferida:** 0.5.12  
+**Versão conferida:** 0.5.13  
 **Auditoria estática:** 29/11/2026
 
 Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise foi estática: não consultei bases de vulnerabilidades em tempo real, não instalei dependências e não validei fluxos dentro de uma sala Owlbear. As permissões efetivas da plataforma e a sincronização entre vários clientes precisam de verificação prática antes de uma publicação.
@@ -57,7 +57,7 @@ O histórico compartilhado registra fórmulas, resultados, margens, iniciativa, 
 
 ### Examinar token
 
-A ferramenta de fundo registra uma inspeção ao manter o cursor sobre um token por cerca de 1 segundo. Exibe tipo, nome, raça, arquétipo, nível, VIT e dados de combate (HDC ou ND/MS para inimigos e TDP), respeitando a configuração de visibilidade da carta para participantes; o Mestre vê os campos. A janela fecha quando o cursor deixa o token ou quando a inspeção é encerrada.
+A ferramenta de fundo registra uma inspeção ao manter o cursor sobre um token por cerca de 1 segundo. Exibe tipo, nome, condições ativas, raça, arquétipo, nível, VIT e dados de combate (HDC ou ND/MS para inimigos e TDP), respeitando a configuração de visibilidade da carta para participantes; o Mestre vê os campos. Os ícones de condição aparecem logo abaixo do nome. A janela fecha quando o cursor deixa o token ou quando a inspeção é encerrada.
 
 ### Ligar tokens
 
@@ -65,7 +65,7 @@ Ferramenta do Mestre para indicar relações entre tokens. Selecione a origem e 
 
 ### Condições
 
-As condições podem ser marcadas na ficha e seus ícones marfim de alto contraste são sincronizados em pequenos grupos no canto superior direito dos tokens. A ficha/carta também mostra os ícones quando o campo correspondente está visível. Penalidades numéricas são aplicadas ao marcar e a redução registrada é restaurada ao desmarcar, respeitando o limite atual do recurso.
+As condições podem ser marcadas na ficha e seus ícones marfim de alto contraste são sincronizados em pequenos grupos abaixo do rótulo dos tokens. Eles acompanham o movimento da peça. A ficha/carta e a janela Examinar Token também mostram os ícones quando o campo correspondente está visível. Penalidades numéricas são aplicadas ao marcar e a redução registrada é restaurada ao desmarcar, respeitando o limite atual do recurso.
 
 ## Atributos, recursos e valores de combate
 
@@ -188,7 +188,7 @@ Ao reduzir VIT de inimigo de um valor acima de zero para zero, a extensão faz u
 
 1. **Empate contra MS:** removido da classificação; igualdade com a MS agora é sucesso nos avisos e no Histórico.
 2. **Graus de bônus:** Ataque, Ajuda e Autodefesa permitem escolher um efeito por Grau (12/15/18); somente o maior Grau alcançado é aplicado. A resolução de Ajuda usa o resultado do próprio teste para identificar o Grau, sem depender de uma variável inexistente.
-3. **Ícones de condição:** os SVGs agora usam uma cor marfim visível em fundos escuros; os marcadores nos tokens são posicionados acima do canto direito e recriados para atualizar assets antigos.
+3. **Ícones de condição:** os SVGs usam cor marfim para fundos escuros; os marcadores atuais ficam abaixo do rótulo dos tokens e acompanham seu movimento. A inspeção flutuante também mostra ícones e nomes das condições ativas.
 4. **Ações coletivas:** União e Ataque Crítico foram adicionados com custo fixo por participante, perda dos turnos e limite de uma por rodada.
 5. **Sobrevida:** ao chegar a 0 VIT, Personagens e NPCs iniciam tentativas, uma por vez; cada resultado é comunicado e três fracassos causam morte. O trauma de Insano(a) continua pendente da lista que o Mestre enviará.
 6. **Histórico “do dia”:** agora detecta a virada da data local na próxima leitura/gravação, arquiva o dia e reseta a seleção de retenção.
@@ -274,6 +274,8 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `acceptIncomingRollToast`: aplica a janela de frequência de avisos e descarta IDs já vistos.
 - `openBackgroundRollToast`: abre o aviso recebido como popover no Owlbear.
 - `renderTokenInfo`: desenha a ficha compacta de inspeção do token.
+- `conditionIconPosition`: calcula a posição dos ícones abaixo do rótulo do token.
+- `scheduleConditionIconSync`: agrupa atualizações de ícones após mudanças na cena.
 - `closeHoverPopover`: fecha o popover de inspeção ativo.
 - `cancelHoverTimer`: cancela a espera de inspeção iniciada pelo ponteiro.
 - `setupHoverInspector`: registra a ferramenta Examinar token e os eventos de entrada/saída.
@@ -346,7 +348,7 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `saveSheetForItem`: grava a ficha em um token identificado.
 - `tokenLabelFontSize`: escolhe tamanho do rótulo do token conforme escala.
 - `applyCharacterLabel`: atualiza o texto exibido junto ao token.
-- `syncConditionIcons`: adiciona/remove os ícones de condição nos tokens.
+- `syncConditionIcons`: adiciona, posiciona, move e remove os ícones de condições ativas abaixo do rótulo dos tokens.
 - `characterLabelText`: compõe nome e recursos exibidos no rótulo.
 - `ensureCharacterLabel`: mantém o rótulo do personagem ajustado ao token.
 - `refreshItems`: atualiza a lista de tokens/personagens conhecidos pela extensão.

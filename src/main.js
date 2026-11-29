@@ -2,7 +2,7 @@ import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
-const APP_VERSION = "0.5.12";
+const APP_VERSION = "0.5.13";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
@@ -300,6 +300,8 @@ let runtime = {
   startupStep: "preparando a extensão",
   conditionIconSyncBusy: false,
   conditionIconSyncRequested: false,
+  conditionIconSyncTimer: 0,
+  conditionIconPendingItems: null,
   combatLinkSyncBusy: false,
   combatLinkSyncRequested: false,
   combatLinkSyncTimer: 0,
@@ -864,7 +866,13 @@ function renderTokenInfo() {
     add("HDC", "HDC", sheet.combat?.hdc, "combat");
   }
   add("TDP", "TDP", sheet.resources?.TDP, "combat");
-  app.innerHTML = `<article class="token-info-card"><p class="eyebrow">${htmlEscape(actorTypeLabel(sheet.actorType))}</p><h1>${htmlEscape(sheet.name || item.name || "Token")}</h1><div class="token-info-grid">${fields.join("") || `<p class="subtle">Nenhuma informação principal está visível nesta carta.</p>`}</div></article>`;
+  const visibleConditions = publicField("conditions") && !isLocallyHidden("conditions")
+    ? sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition])
+    : [];
+  const conditionMarkup = visibleConditions.length
+    ? `<section class="token-condition-strip" aria-label="Condições ativas"><strong>Condições ativas</strong><div>${visibleConditions.map((condition) => `<span title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}"><img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}?v=${APP_VERSION}" alt="${htmlEscape(condition)}" /><small>${htmlEscape(condition)}</small></span>`).join("")}</div></section>`
+    : "";
+  app.innerHTML = `<article class="token-info-card"><p class="eyebrow">${htmlEscape(actorTypeLabel(sheet.actorType))}</p><h1>${htmlEscape(sheet.name || item.name || "Token")}</h1>${conditionMarkup}<div class="token-info-grid">${fields.join("") || `<p class="subtle">Nenhuma informação principal está visível nesta carta.</p>`}</div></article>`;
 }
 
 async function closeHoverPopover() {
@@ -897,7 +905,7 @@ async function setupHoverInspector(publicBase) {
         void closeHoverPopover();
         return;
       }
-      if (!target || target.layer !== "CHARACTER") {
+      if (!target || target.layer !== "CHARACTER" || target.metadata?.[CONDITION_ICON_KEY]) {
         cancelHoverTimer();
         return;
       }
@@ -917,8 +925,8 @@ async function setupHoverInspector(publicBase) {
           await OBR.popover.open({
             id,
             url: new URL(`index.html?${params.toString()}`, publicBase).href,
-            width: 340,
-            height: 300,
+            width: 360,
+            height: 420,
             anchorPosition: { left: screenPosition.x, top: screenPosition.y },
             anchorReference: "POSITION",
             anchorOrigin: { horizontal: "RIGHT", vertical: "CENTER" },
@@ -2619,6 +2627,34 @@ function applyCharacterLabel(item, sheet) {
   item.textItemType = labelImage.textItemType;
 }
 
+function scheduleConditionIconSync(sceneItems, publicBase) {
+  if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+  runtime.conditionIconPendingItems = sceneItems;
+  if (runtime.conditionIconSyncTimer) window.clearTimeout(runtime.conditionIconSyncTimer);
+  runtime.conditionIconSyncTimer = window.setTimeout(() => {
+    runtime.conditionIconSyncTimer = 0;
+    const latestItems = runtime.conditionIconPendingItems;
+    runtime.conditionIconPendingItems = null;
+    if (latestItems) void syncConditionIcons(latestItems, publicBase);
+  }, 120);
+}
+
+function conditionIconPosition(character, index, total, iconScale, iconGap) {
+  const characterHeight = (Number(character.image?.height) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.y) || 1);
+  const fontSize = Number(character.text?.style?.fontSize) || tokenLabelFontSize(character);
+  const labelHeight = Math.max(0.18, fontSize / (Number(character.grid?.dpi) || 70) * Math.abs(Number(character.scale?.y) || 1) * 1.8);
+  const columns = Math.min(4, Math.max(1, total));
+  const column = index % columns;
+  const row = Math.floor(index / columns);
+  const itemsInRow = Math.min(columns, total - row * columns);
+  const topX = Number(character.position?.x || 0) - ((itemsInRow - 1) * (iconScale + iconGap)) / 2;
+  const topY = Number(character.position?.y || 0) + characterHeight / 2 + labelHeight + iconGap + iconScale / 2;
+  return {
+    x: topX + column * (iconScale + iconGap),
+    y: topY + row * (iconScale + iconGap),
+  };
+}
+
 async function syncConditionIcons(sceneItems, publicBase) {
   if (runtime.role !== "GM" || !runtime.inOwlbear) return;
   if (runtime.conditionIconSyncBusy) {
@@ -2636,51 +2672,53 @@ async function syncConditionIcons(sceneItems, publicBase) {
       }
     }
     const existing = sceneItems.filter((item) => item.metadata?.[CONDITION_ICON_KEY]);
-    const currentKeys = new Set();
-    const remove = existing.filter((item) => {
+    const existingByKey = new Map();
+    const remove = [];
+    for (const item of existing) {
       const marker = item.metadata[CONDITION_ICON_KEY];
       const key = `${marker.tokenId}:${marker.condition}`;
       const activeEntry = active.get(key);
-      if (!activeEntry) return true;
-      const expectedUrl = new URL(`conditions/${encodeURIComponent(CONDITION_ICON_FILES[activeEntry.condition])}`, publicBase);
-      expectedUrl.searchParams.set("v", APP_VERSION);
-      const current = marker.layoutVersion === 2 && item.image?.url === expectedUrl.href;
-      if (current) currentKeys.add(key);
-      return !current;
-    });
+      const expectedUrl = activeEntry ? new URL(`conditions/${encodeURIComponent(CONDITION_ICON_FILES[activeEntry.condition])}`, publicBase) : null;
+      expectedUrl?.searchParams.set("v", APP_VERSION);
+      const current = marker.layoutVersion === 4 && item.layer === "CHARACTER" && expectedUrl && item.image?.url === expectedUrl.href && !existingByKey.has(key);
+      if (current) existingByKey.set(key, item);
+      else remove.push(item);
+    }
     if (remove.length) await OBR.scene.items.deleteItems(remove.map((item) => item.id));
     const additions = [];
+    const positionUpdates = [];
     for (const [key, { character, condition }] of active) {
-      if (currentKeys.has(key)) continue;
+      const iconScale = 0.32;
+      const iconGap = 0.06;
+      const tokenConditionKeys = [...active.keys()].filter((entry) => entry.startsWith(`${character.id}:`));
+      const conditionIndex = tokenConditionKeys.indexOf(key);
+      const position = conditionIconPosition(character, conditionIndex, tokenConditionKeys.length, iconScale, iconGap);
+      const currentBadge = existingByKey.get(key);
+      if (currentBadge) {
+        if (Math.abs((Number(currentBadge.position?.x) || 0) - position.x) > 0.01 || Math.abs((Number(currentBadge.position?.y) || 0) - position.y) > 0.01) {
+          positionUpdates.push({ item: currentBadge, position });
+        }
+        continue;
+      }
       const file = CONDITION_ICON_FILES[condition];
       const imageUrl = new URL(`conditions/${encodeURIComponent(file)}`, publicBase);
       imageUrl.searchParams.set("v", APP_VERSION);
       const iconWidth = 64;
-      const characterWidth = (Number(character.image?.width) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.x) || 1);
-      const characterHeight = (Number(character.image?.height) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.y) || 1);
-      const iconScale = 0.3;
-      const iconGap = 0.04;
-      const tokenId = character.id;
-      const tokenConditionKeys = [...active.keys()].filter((entry) => entry.startsWith(`${tokenId}:`));
-      const conditionIndex = tokenConditionKeys.indexOf(key);
-      const columns = 4;
-      const column = conditionIndex % columns;
-      const row = Math.floor(conditionIndex / columns);
-      const position = {
-        x: Number(character.position?.x || 0) + characterWidth / 2 - iconScale / 2 - column * (iconScale + iconGap),
-        y: Number(character.position?.y || 0) - characterHeight / 2 - iconScale / 2 - iconGap - row * (iconScale + iconGap),
-      };
       const badge = buildImage({ url: imageUrl.href, width: iconWidth, height: iconWidth }, { dpi: iconWidth, offset: { x: iconWidth / 2, y: iconWidth / 2 } })
         .id(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
         .position(position)
         .scale({ x: iconScale, y: iconScale })
-        .layer("ATTACHMENT")
-        .attachedTo(character.id)
+        .layer("CHARACTER")
         .disableHit(true)
-        .disableAutoZIndex(true)
         .build();
-      badge.metadata = { ...(badge.metadata || {}), [CONDITION_ICON_KEY]: { tokenId: character.id, condition, layoutVersion: 2 } };
+      badge.metadata = { ...(badge.metadata || {}), [CONDITION_ICON_KEY]: { tokenId: character.id, condition, layoutVersion: 4 } };
       additions.push(badge);
+    }
+    if (positionUpdates.length) {
+      const positionById = new Map(positionUpdates.map(({ item, position }) => [item.id, position]));
+      await OBR.scene.items.updateItems(positionUpdates.map(({ item }) => item), (items) => {
+        for (const item of items) item.position = positionById.get(item.id);
+      });
     }
     if (additions.length) await OBR.scene.items.addItems(additions);
   } catch (error) {
@@ -3956,7 +3994,7 @@ async function setupOwlbear() {
       try { await setupCombatLinkTool(publicBase); }
       catch (error) { console.warn("Não foi possível registrar a ferramenta de ligação entre tokens", error); }
       OBR.scene.items.onChange((items) => {
-        void syncConditionIcons(items, publicBase);
+        scheduleConditionIconSync(items, publicBase);
         scheduleCombatLinkSync(items);
       });
       try { await syncConditionIcons(await OBR.scene.items.getItems(), publicBase); }
