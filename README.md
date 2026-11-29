@@ -48,6 +48,15 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **SrBubolisco** é o mestre e criador do sistema. A identidade visual do sistema está incluída nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.11
+
+- Empate contra uma MS foi removido: resultado igual ou superior à MS é sucesso em avisos e histórico.
+- Cada ficha permite configurar o bônus escolhido em cada Grau de Autodefesa (12, 15 e 18); o efeito do maior Grau alcançado é aplicado e consumido pelo próximo uso pertinente.
+- União e Ataque Crítico coletivos estão disponíveis no Combate. Cada participante paga MOB, perde o turno mesmo em fracasso e a mesa só pode fazer uma ação coletiva por rodada.
+- Ao chegar a 0 VIT, Personagem ou NPC inicia Sobrevida. Cada clique resolve uma tentativa de 1D6; 3 ou mais sobrevive, e três fracassos causam morte. O resultado é mostrado à mesa e gravado no Histórico.
+- O Mestre pode manter o Histórico completo até a virada do dia. Nessa virada os registros são arquivados para exportação; sem a opção, ficam os 100 registros mais recentes.
+- Rolagens de jogadores exigem uma ficha vinculada ao próprio usuário, a aba Rolagens e uma MS publicada. Avisos recebidos têm validação de formato, limites e deduplicação.
+
 ### Observações da versão 0.5.10
 
 - As ligações entre tokens exibem uma ponta de seta posicionada antes da borda do token de destino, indicando a direção da ação.
@@ -64,7 +73,7 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 ### Observações da versão 0.5.7
 
-- O Mestre pode guardar todos os registros da sessão e exportar o Histórico em `.txt`. Com a opção desligada, o Histórico mantém os 100 registros mais recentes.
+- O Mestre pode guardar todos os registros até a virada do dia e exportar os dias arquivados em `.txt`. Com a opção desligada, o Histórico mantém os 100 registros ativos mais recentes.
 - A carta organiza a identificação em duas linhas e aceita retrato enviado ou imagem do token. O cabeçalho mostra personagem e controlador na primeira linha, raça e arquétipo na segunda.
 - Fichas antigas com atributos e recursos zerados agora inicializam seus recursos derivados pelos atributos, preservando valores já gastos nas fichas atuais.
 - Fichas de inimigo têm uma aba própria para cadastrar ataques. A HDC inimiga é calculada como ND × 3; a MS automática e a iniciativa usam essa HDC.
@@ -111,7 +120,7 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 - A ficha tem a aba **Armamentos**, com espaço para no máximo dois itens; cada um guarda nome, dano, raridade e regras/explicações.
 - O menu do token usa os atalhos “Abrir ficha” e “Abrir carta”. As janelas de ficha não recriam os menus de contexto; cada abertura recebe uma instância própria para continuar funcionando depois de fechar.
-- A aba **Histórico** registra cálculos de combate, incluindo dados, fórmulas, margens, custos, efeitos e dano aplicado. Sem a opção de retenção do Mestre, mantém os 100 registros mais recentes; com a opção ativa, guarda todos até exportação.
+- A aba **Histórico** registra cálculos de combate, incluindo dados, fórmulas, margens, custos, efeitos e dano aplicado. Sem a opção de retenção do Mestre, mantém os 100 registros ativos mais recentes; com a opção ativa, arquiva o dia completo na virada da data para exportação.
 - Jogadores têm intervalo de 1,5 segundo entre rolagens rápidas, também compartilhado entre janelas desta extensão no mesmo navegador.
 - A Margem de Sucesso (MS) dos Inimigos é calculada como **1D6 + HDC**, e HDC = ND × 3. O ND reduzido por efeito temporário é aplicado antes do cálculo da HDC efetiva.
 
@@ -120,7 +129,7 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 - Recursos são debitados quando a ação é tentada, mesmo se o teste falhar. Ao gastar as ações do turno, a extensão avança a iniciativa; no fim da rodada, recupera a reserva máxima de EXE e rola nova iniciativa.
 - Para atacar ou se defender contra um Inimigo, a extensão rola a Margem de Sucesso como 1D6 + HDC (ND × 3). O ataque rola 2D6 + VIG + MOD; a Autodefesa rola 2D6 + DES + MOD.
 - Ataques bem-sucedidos rolam dano da arma + MOD, aplicam o Sistema de Dano Localizado (SDL) e descontam TDP (valores negativos aumentam o dano, como na ficha Kat enviada). Cabeça dobra o dano; tórax soma 2D6; braços reduzem ND do Inimigo ou TDP do alvo em 1; pernas fazem o alvo perder o próximo turno.
-- No ataque, resultado 12–14 (Grau 3) concede um Ponto Vital extra: +1D6 e uma segunda rolagem de SDL; 15–17 (Grau 2) triplica o dano; 18 ou mais (Grau 1) faz o alvo perder o próximo turno. A arma também mostra o grau do dano rolado: máximo, um abaixo ou dois abaixo.
+- No ataque, resultado 12–14 (Grau 3) concede um Ponto Vital extra (+1D6) e uma segunda rolagem de SDL; 15–17 (Grau 2) triplica o dano; 18 ou mais (Grau 1) faz o alvo perder o próximo turno. A arma também mostra o grau do dano rolado: máximo, um abaixo ou dois abaixo.
 - A descrição da arma pode informar redução de MS no formato “redução (-4) MS” e bônus de ataque “Se (15) - ...”. Bônus comuns de multiplicador, dano adicional, recuperação de recurso, perda de turno e Ponto Vital extra são aplicados automaticamente. Habilidades e Feitiços também têm campos para escolher efeitos estruturados, além da descrição narrativa.
 - Autodefesa bem-sucedida ao ser atacado evita dano; Esquiva, Defesa e Fuga são opções de narração. Uma Autodefesa escolhida como ação prepara a esquiva para o próximo ataque recebido.
 
