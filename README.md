@@ -48,6 +48,12 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.3
+
+- HDC, TDP e PDM aparecem em destaque no início da ficha e no topo da carta; para Inimigos, o destaque mostra ND e TDP.
+- PDM significa Pontos de Melhoria (experiência para avançar de nível) e não pode ser usado como custo de ação.
+- Cada ficha aceita até três feitiços: um Básico, um Forte e um Épico. A extensão limita novas fichas e normaliza registros antigos para manter uma única categoria de cada tipo.
+
 ### Observações da versão 0.5.2
 
 - Resultados recentes e registro de combate reiniciam a lista quando uma nova entrada chega após completar 20. O botão de limpar resultados afeta somente a lista local; limpar o registro de combate apaga apenas o registro curto compartilhado. Nenhum dos dois apaga o Histórico.

@@ -213,6 +213,18 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .combat-log-entry time { display: block; margin-bottom: 3px; color: var(--gold); font-size: 9px; }
 .history-list { padding-bottom: 4px; }
 
+.sheet-highlight-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border: 1px solid #6a5335; border-radius: 12px; background: linear-gradient(120deg, #30271e, #211d1b 70%); }
+.sheet-highlight-grid.enemy-highlight-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field.highlight-input { gap: 7px; color: var(--gold); font-size: 11px; font-weight: 700; }
+.field.highlight-input input { height: 52px; border-color: #705b40; color: #fff; background: #191716; font-size: 23px; font-weight: 700; text-align: center; }
+.card-topline { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.card-topline .card-header { flex: 1 1 auto; min-width: 0; }
+.card-highlight-stats { display: grid; flex: 0 1 48%; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-width: 195px; }
+.card-highlight-stat { display: grid; min-width: 0; align-content: center; justify-items: center; gap: 2px; padding: 7px 4px; border: 1px solid #705b40; border-radius: 9px; background: #17151488; text-align: center; }
+.card-highlight-stat span { color: var(--gold); font-size: 8px; font-weight: 700; letter-spacing: .1em; }
+.card-highlight-stat strong { color: #fff; font-size: 23px; line-height: 1; }
+.card-highlight-stat small { color: var(--muted); font-size: 7px; line-height: 1.2; overflow-wrap: anywhere; }
+
 @media (max-width: 540px) {
   .shell { padding: 14px 13px 32px; }
   .brand, .card-header { gap: 8px; }
@@ -236,4 +248,10 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .spell-entry-heading .field:first-child { grid-column: 1 / -1; }
   .inventory-entry-heading .field:first-child { grid-column: 1 / -1; }
   .spell-cost-grid, .spell-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 540px) {
+  .card-topline { align-items: stretch; flex-direction: column; }
+  .card-highlight-stats { flex-basis: auto; width: 100%; min-width: 0; }
+  .card-highlight-stat strong { font-size: 25px; }
 }

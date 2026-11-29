@@ -24,6 +24,8 @@ const ATTRIBUTES = [
   ["SOR", "Sorte"],
 ];
 
+const SPELL_CATEGORIES = ["Básico", "Forte", "Épico"];
+
 const RESOURCES = [
   ["VIT", "Vitalidade (VIT)"],
   ["SAN", "Sanidade (SAN)"],
@@ -33,6 +35,7 @@ const RESOURCES = [
   ["FOR", "Fortúnio (FOR)"],
   ["MAL", "Maldição (MAL)"],
   ["HAB", "Habilidade (HAB)"],
+  ["PDM", "Pontos de Melhoria (PDM)"],
 ];
 
 const CONDITIONS = [
@@ -55,6 +58,7 @@ const VISIBLE_FIELDS = [
   ["level", "Nível"],
   ["HDC", "Habilidade de Combate (HDC)"],
   ["ND", "Nível de Dificuldade (ND)"],
+  ["PDM", "Pontos de Melhoria (PDM)"],
   ["attributes", "Atributos"],
   ["VIT", "Vitalidade (VIT)"],
   ["SAN", "Sanidade (SAN)"],
@@ -93,7 +97,7 @@ const COMBAT_ACTION_COSTS = [
   { key: "autodefense", name: "Autodefesa" },
   { key: "help", name: "Ajuda" },
 ];
-const COST_RESOURCES = RESOURCES.filter(([key]) => key !== "TDP");
+const COST_RESOURCES = RESOURCES.filter(([key]) => !["TDP", "PDM"].includes(key));
 
 const EDIT_GROUPS = [
   ["identity", "Identificação"],
@@ -113,6 +117,7 @@ const EDIT_GROUPS = [
 const DEFAULT_SETTINGS = { playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
+  schemaVersion: 1,
   name,
   playerName: "",
   archetype: "",
@@ -133,7 +138,7 @@ const blankSheet = (name = "") => ({
   abilities: [],
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
-  visible: ["name", "attributes", "VIT", "SAN", "conditions"],
+  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "TDP", "PDM"],
 });
 
 let runtime = {
@@ -190,12 +195,41 @@ function normalizeInventoryItems(inventory) {
   });
 }
 
+function normalizeSpells(spells) {
+  const normalized = [];
+  const usedCategories = new Set();
+  for (const rawSpell of Array.isArray(spells) ? spells : []) {
+    if (normalized.length >= SPELL_CATEGORIES.length) break;
+    const spell = {
+      name: "", category: "", level: "1", mal: "0", ene: "0", san: "0",
+      attribute: "COG", targetDice: "1", description: "", range: "", object: "", damage: "",
+      effectType: "none", effectAmount: "",
+      ...(rawSpell && typeof rawSpell === "object" ? rawSpell : {}),
+    };
+    const category = SPELL_CATEGORIES.includes(spell.category)
+      ? spell.category
+      : SPELL_CATEGORIES.find((candidate) => !usedCategories.has(candidate));
+    if (!category || usedCategories.has(category)) continue;
+    spell.category = category;
+    usedCategories.add(category);
+    normalized.push(spell);
+  }
+  return normalized;
+}
+
 function normalizeSheet(sheet = {}) {
   const base = blankSheet();
   const legacyModifier = String(sheet.modifier ?? "0");
+  const storedVisibility = Array.isArray(sheet.visible)
+    ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS")
+    : base.visible;
+  const migratedVisibility = Number(sheet.schemaVersion) >= 1
+    ? storedVisibility
+    : [...new Set([...storedVisibility, "HDC", "ND", "TDP", "PDM"])];
   const normalized = {
     ...base,
     ...sheet,
+    schemaVersion: 1,
     actorType: Object.prototype.hasOwnProperty.call(sheet, "actorType") ? sheet.actorType : "player",
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
@@ -209,18 +243,13 @@ function normalizeSheet(sheet = {}) {
     modifiers: { ...Object.fromEntries(ACTIONS.map((action) => [action.key, legacyModifier])), ...(sheet.modifiers || {}) },
     psychology: { ...base.psychology, ...(sheet.psychology || {}) },
     conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [],
-    visible: Array.isArray(sheet.visible) ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS") : base.visible,
+    visible: migratedVisibility,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons.slice(0, 2).map((weapon) => ({ name: "", damage: "1D6", rarity: "", description: "", ...(weapon && typeof weapon === "object" ? weapon : {}) })) : [],
     enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
     inventory: normalizeInventoryItems(sheet.inventory),
     background: typeof sheet.background === "string" ? sheet.background : "",
     description: typeof sheet.description === "string" ? sheet.description : "",
-    spells: Array.isArray(sheet.spells) ? sheet.spells.map((spell) => ({
-      name: "", category: "Básico", level: "1", mal: "0", ene: "0", san: "0",
-      attribute: "COG", targetDice: "1", description: "", range: "", object: "", damage: "",
-      effectType: "none", effectAmount: "",
-      ...(spell && typeof spell === "object" ? spell : {}),
-    })) : [],
+    spells: normalizeSpells(sheet.spells),
     abilities: Array.isArray(sheet.abilities) ? sheet.abilities.map((ability) => {
       const normalizedAbility = {
         name: "", type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: "EXE", resourceCost: "0",
@@ -228,9 +257,13 @@ function normalizeSheet(sheet = {}) {
         ...(ability && typeof ability === "object" ? ability : {}),
       };
       if (!ability?.attribute) normalizedAbility.attribute = String(ability?.test || "").match(/\b(COG|DES|IND|INT|VIG|SOR)\b/i)?.[1]?.toUpperCase() || "VIG";
+      if (!COST_RESOURCES.some(([key]) => key === normalizedAbility.resource)) normalizedAbility.resource = "EXE";
       return normalizedAbility;
     }) : [],
   };
+  for (const actionCost of Object.values(normalized.actionCosts)) {
+    if (!COST_RESOURCES.some(([key]) => key === actionCost.resource)) actionCost.resource = "EXE";
+  }
   if (normalized.archetype === "Guardiã(o)") normalized.archetype = "";
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
   return normalized;
@@ -389,10 +422,13 @@ function renderInventoryEditor(sheet, record) {
 function renderSpellEditor(sheet, record) {
   const editable = canEditField("spells", record);
   if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
-  return `<div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
+  return `<p class="subtle">Cada ficha pode ter até três feitiços: um Básico, um Forte e um Épico. ${sheet.spells.length}/3 cadastrados.</p><div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
     <div class="entry-editor-grid spell-entry-heading">
       <label class="field"><span>Nome do feitiço</span><input data-spell-field="name" data-spell-index="${index}" value="${htmlEscape(spell.name)}" ${editable ? "" : "disabled"} /></label>
-      <label class="field"><span>Categoria</span><select data-spell-field="category" data-spell-index="${index}" ${editable ? "" : "disabled"}>${["Básico", "Forte", "Épico"].map((category) => `<option value="${category}" ${spell.category === category ? "selected" : ""}>${category}</option>`).join("")}</select></label>
+      <label class="field"><span>Categoria</span><select data-spell-field="category" data-spell-index="${index}" ${editable ? "" : "disabled"}>${SPELL_CATEGORIES.map((category) => {
+        const usedByAnotherSpell = sheet.spells.some((other, otherIndex) => otherIndex !== index && other.category === category);
+        return `<option value="${category}" ${spell.category === category ? "selected" : ""} ${usedByAnotherSpell ? "disabled" : ""}>${category}</option>`;
+      }).join("")}</select></label>
       <label class="field"><span>Nível</span><input type="number" min="1" data-spell-field="level" data-spell-index="${index}" value="${htmlEscape(spell.level)}" ${editable ? "" : "disabled"} /></label>
     </div>
     <div class="entry-editor-grid spell-cost-grid">
@@ -471,16 +507,9 @@ function getCardStats(sheet, visibleOnly = false) {
   if (sheet.actorType !== "enemy" && show("attributes")) {
     sections.push(`<section class="card-section"><h3>Atributos</h3><div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div></section>`);
   }
-  const resourceSections = RESOURCES.filter(([key]) => (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
+  const resourceSections = RESOURCES.filter(([key]) => key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
     sections.push(`<section class="card-section"><h3>Recursos</h3><div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div></section>`);
-  }
-  const combatStats = [];
-  if (sheet.actorType !== "enemy" && show("HDC") && sheet.combat?.hdc !== "") combatStats.push(["Habilidade de Combate (HDC)", sheet.combat.hdc || "—"]);
-  if (sheet.actorType === "enemy" && show("ND") && sheet.combat?.nd !== "") combatStats.push(["Nível de Dificuldade (ND)", sheet.combat.nd || "—"]);
-  if (show("TDP") && sheet.resources?.TDP !== "") combatStats.push(["Taxa de Proteção (TDP)", sheet.resources.TDP]);
-  if (combatStats.length) {
-    sections.push(`<section class="card-section"><h3>Perfil de combate</h3><div class="resource-list combat-stat-grid">${combatStats.map(([label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
   }
   if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
     sections.push(`<section class="card-section"><h3>Condições</h3><div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div></section>`);
@@ -524,7 +553,17 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
     show("race") && sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : "",
     show("level") && sheet.level ? `<span class="chip">Nível ${htmlEscape(sheet.level)}</span>` : "",
   ].filter(Boolean).join("");
-  return `<header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${tags ? `<div class="card-tags">${tags}</div>` : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
+  const highlightStats = [
+    sheet.actorType === "enemy"
+      ? ["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd]
+      : ["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc],
+    ["TDP", "TDP", "Taxa de Proteção", sheet.resources?.TDP],
+    ...(sheet.actorType === "enemy" ? [] : [["PDM", "PDM", "Pontos de Melhoria", sheet.resources?.PDM]]),
+  ].filter(([key]) => show(key));
+  const highlightMarkup = highlightStats.length
+    ? `<div class="card-highlight-stats" aria-label="Destaques da ficha">${highlightStats.map(([_key, shortLabel, label, value]) => `<div class="card-highlight-stat"><span>${shortLabel}</span><strong>${htmlEscape(value || "—")}</strong><small>${label}</small></div>`).join("")}</div>`
+    : "";
+  return `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${highlightMarkup}</div>${tags ? `<div class="card-tags">${tags}</div>` : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
 
 function renderCard() {
@@ -596,9 +635,9 @@ function render() {
   const status = runtime.inOwlbear
     ? `${runtime.role === "GM" ? "Mestre" : "Jogador"} · ${htmlEscape(runtime.playerName)}`
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
-  const resourceFields = RESOURCES.filter(([key]) => !isEnemy || key === "VIT");
+  const resourceFields = RESOURCES.filter(([key]) => key !== "PDM" && (!isEnemy || key === "VIT"));
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
-    if (isEnemy && ["SAN", "HDC", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
+    if (isEnemy && ["SAN", "HDC", "PDM", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
     return true;
   });
@@ -629,10 +668,11 @@ function render() {
         ${permissionNote}
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : ""}</div>
         <div class="sheet-subpanel ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-panel="data">
+        <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
+        <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, className: "highlight-input", editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" }) : ""}</div>
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        <div class="form-grid identity-grid combat-profile-grid">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", editGroup: "resources" })}</div>
         ${isEnemy ? `<p class="subtle">A MS usada contra este Inimigo é rolada como 1D6 + (ND × 3).</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
         ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea><p class="subtle">A perda de SAN é aplicada quando o ataque acerta. O dano usa o SDL e o TDP do alvo.</p></label>` : ""}
@@ -660,7 +700,7 @@ function render() {
           <label class="field narrative-field"><span>Descrição do personagem</span><textarea data-field="description" data-edit-group="description" ${canEditField("description", record) ? "" : "disabled"} placeholder="Descreva a aparência, a personalidade ou outras características.">${htmlEscape(runtime.sheet.description)}</textarea></label>
         </div>
         <div class="sheet-subpanel ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-panel="spells">
-          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><h2>Feitiços</h2></div><button class="button secondary" id="add-spell" ${canEditField("spells", record) ? "" : "disabled"}>Adicionar feitiço</button></div>
+          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><h2>Feitiços</h2></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar feitiço (${runtime.sheet.spells.length}/3)</button></div>
           <p class="subtle">Cadastre nome, categoria, nível, custos e os detalhes de cada feitiço. O Mestre decide quais aparecem na carta.</p>
           ${renderSpellEditor(runtime.sheet, record)}
         </div>
@@ -711,7 +751,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.2</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.3</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -808,7 +848,13 @@ function bindEvents() {
       if (!canEditField("spells")) { render(); return; }
       const spell = runtime.sheet.spells[Number(input.dataset.spellIndex)];
       if (!spell) return;
-      spell[input.dataset.spellField] = input.type === "checkbox" ? input.checked : input.value;
+      const field = input.dataset.spellField;
+      if (field === "category" && runtime.sheet.spells.some((other, index) => index !== Number(input.dataset.spellIndex) && other.category === input.value)) {
+        runtime.notice = `Já existe um feitiço ${input.value}. Cada categoria pode ser cadastrada apenas uma vez.`;
+        render();
+        return;
+      }
+      spell[field] = input.type === "checkbox" ? input.checked : input.value;
       scheduleSave();
     });
   });
@@ -874,7 +920,9 @@ function bindEvents() {
   }));
   document.querySelector("#add-spell")?.addEventListener("click", () => {
     if (!canEditField("spells")) return;
-    runtime.sheet.spells.push({ name: "", category: "Básico", level: "1", mal: "0", ene: "0", san: "0", attribute: "COG", targetDice: "1", description: "", range: "", object: "", damage: "", effectType: "none", effectAmount: "" });
+    const category = SPELL_CATEGORIES.find((candidate) => !runtime.sheet.spells.some((spell) => spell.category === candidate));
+    if (!category || runtime.sheet.spells.length >= SPELL_CATEGORIES.length) return;
+    runtime.sheet.spells.push({ name: "", category, level: "1", mal: "0", ene: "0", san: "0", attribute: "COG", targetDice: "1", description: "", range: "", object: "", damage: "", effectType: "none", effectAmount: "" });
     runtime.sheetSection = "spells";
     scheduleSave();
     render();
