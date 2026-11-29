@@ -11,6 +11,8 @@ const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
 const LOCAL_KEY = `${EXTENSION_ID}/local-sheet`;
 const UI_PREF_KEY = `${EXTENSION_ID}/ui-preferences`;
 const HISTORY_LIMIT = 800;
+const RECENT_ROLL_LIMIT = 20;
+const COMBAT_LOG_LIMIT = 20;
 const PLAYER_ROLL_COOLDOWN_MS = 1500;
 
 const ATTRIBUTES = [
@@ -124,7 +126,7 @@ const blankSheet = (name = "") => ({
   modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
   enemyAttacks: [],
-  inventory: "",
+  inventory: [],
   background: "",
   description: "",
   spells: [],
@@ -171,6 +173,23 @@ let runtime = {
   startupStep: "preparando a extensão",
 };
 
+function normalizeInventoryItems(inventory) {
+  const entries = Array.isArray(inventory)
+    ? inventory
+    : typeof inventory === "string"
+      ? inventory.split(/\r?\n/).map((name) => name.trim()).filter(Boolean).map((name) => ({ name }))
+      : [];
+  return entries.map((entry) => {
+    const item = typeof entry === "string" ? { name: entry } : entry || {};
+    return {
+      name: String(item.name ?? ""),
+      quantity: String(item.quantity ?? "1"),
+      weight: String(item.weight ?? item.mobCost ?? "0"),
+      description: String(item.description ?? ""),
+    };
+  });
+}
+
 function normalizeSheet(sheet = {}) {
   const base = blankSheet();
   const legacyModifier = String(sheet.modifier ?? "0");
@@ -193,7 +212,7 @@ function normalizeSheet(sheet = {}) {
     visible: Array.isArray(sheet.visible) ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS") : base.visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons.slice(0, 2).map((weapon) => ({ name: "", damage: "1D6", rarity: "", description: "", ...(weapon && typeof weapon === "object" ? weapon : {}) })) : [],
     enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
-    inventory: typeof sheet.inventory === "string" ? sheet.inventory : "",
+    inventory: normalizeInventoryItems(sheet.inventory),
     background: typeof sheet.background === "string" ? sheet.background : "",
     description: typeof sheet.description === "string" ? sheet.description : "",
     spells: Array.isArray(sheet.spells) ? sheet.spells.map((spell) => ({
@@ -353,6 +372,20 @@ function renderWeaponEditor(sheet, record) {
   </article>`).join("")}</div>`;
 }
 
+function renderInventoryEditor(sheet, record) {
+  const editable = canEditField("inventory", record);
+  if (!sheet.inventory.length) return `<div class="empty-state"><span>Nenhum item cadastrado</span><p>Adicione itens com quantidade, custo de MOB e uma descrição opcional.</p></div>`;
+  return `<div class="entry-editor-list">${sheet.inventory.map((item, index) => `<article class="sheet-entry-editor inventory-entry-editor">
+    <div class="entry-editor-grid inventory-entry-heading">
+      <label class="field"><span>Nome</span><input data-inventory-field="name" data-inventory-index="${index}" value="${htmlEscape(item.name)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Quantidade</span><input type="number" min="0" step="1" data-inventory-field="quantity" data-inventory-index="${index}" value="${htmlEscape(item.quantity)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Peso (Custo de MOB)</span><input type="number" min="0" step="0.1" data-inventory-field="weight" data-inventory-index="${index}" value="${htmlEscape(item.weight)}" ${editable ? "" : "disabled"} /></label>
+    </div>
+    <label class="field narrative-field"><span>Descrição (opcional)</span><textarea data-inventory-field="description" data-inventory-index="${index}" ${editable ? "" : "disabled"} placeholder="Detalhes, usos ou observações do item.">${htmlEscape(item.description)}</textarea></label>
+    <div class="entry-editor-actions"><span class="tiny-note">Item ${index + 1}</span><button class="text-button" data-remove-inventory="${index}" ${editable ? "" : "disabled"}>Remover item</button></div>
+  </article>`).join("")}</div>`;
+}
+
 function renderSpellEditor(sheet, record) {
   const editable = canEditField("spells", record);
   if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
@@ -420,7 +453,7 @@ function renderCombatOrder(combatants = getCombatants()) {
 function renderCombatLog() {
   const log = runtime.combatState.log || [];
   if (!log.length) return `<div class="empty-state"><span>Combate</span><p>Iniciativa, ações, danos e recursos aparecerão aqui.</p></div>`;
-  return log.slice(0, 30).map((line) => `<div class="combat-log-entry">${htmlEscape(line)}</div>`).join("");
+  return log.slice(0, COMBAT_LOG_LIMIT).map((line) => `<div class="combat-log-entry">${htmlEscape(line)}</div>`).join("");
 }
 
 function renderHistory() {
@@ -458,9 +491,9 @@ function getCardStats(sheet, visibleOnly = false) {
     ["trauma", "Trauma", sheet.psychology?.trauma],
   ].filter(([key, _label, value]) => sheet.actorType !== "enemy" && show(key) && value);
   if (psychology.length) sections.push(`<section class="card-section"><h3>Manias, fobias e traumas</h3><div class="resource-list">${psychology.map(([_key, label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
-  const inventoryItems = String(sheet.inventory || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+  const inventoryItems = normalizeInventoryItems(sheet.inventory).filter((item) => item.name.trim());
   if (show("inventory") && inventoryItems.length) {
-    sections.push(`<section class="card-section"><h3>Inventário</h3><ul class="card-inventory-list">${inventoryItems.map((item) => `<li>${htmlEscape(item)}</li>`).join("")}</ul></section>`);
+    sections.push(`<section class="card-section"><h3>Inventário</h3><ul class="card-inventory-list">${inventoryItems.map((item) => `<li><strong>${htmlEscape(item.name)}</strong> · Qtd. ${htmlEscape(item.quantity)} · Custo de MOB ${htmlEscape(item.weight)}${item.description ? `<br><small>${htmlEscape(item.description)}</small>` : ""}</li>`).join("")}</ul></section>`);
   }
   if (show("background") && sheet.background?.trim()) {
     sections.push(`<details class="card-section card-collapsible"><summary>Antecedentes</summary><p class="card-note-text">${htmlEscape(sheet.background)}</p></details>`);
@@ -586,7 +619,7 @@ function render() {
   app.innerHTML = `
     <div class="shell">
       <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools"><div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
-      <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
+      <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "inventory" ? "active" : ""}" data-tab="inventory">Inventário</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet" data-type-selected="${actorType ? "true" : "false"}">
         <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label><p class="subtle">Escolha o tipo antes de criar ou vincular a ficha ao token.</p></div>
@@ -614,9 +647,9 @@ function render() {
         <div class="bottom-pad"></div>
         </div>
         <div class="sheet-subpanel ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-panel="inventory">
-          <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><span class="tiny-note">Salvamento automático</span></div>
-          <p class="subtle">Registre os itens do personagem, um por linha. Inclua quantidade ou detalhes junto ao nome do item.</p>
-          <label class="field narrative-field"><span>Itens do inventário</span><textarea data-field="inventory" data-edit-group="inventory" ${canEditField("inventory", record) ? "" : "disabled"} placeholder="Ex.: Kit de primeiros socorros — 2 usos">${htmlEscape(runtime.sheet.inventory)}</textarea></label>
+          <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"}>Adicionar item</button></div>
+          <p class="subtle">Organize cada item por nome, quantidade, peso/custo de MOB e descrição opcional.</p>
+          ${renderInventoryEditor(runtime.sheet, record)}
         </div>
         <div class="sheet-subpanel ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-panel="background">
           <div class="section-heading"><div><span class="section-kicker">HISTÓRIA</span><h2>Antecedentes</h2></div><span class="tiny-note">Salvamento automático</span></div>
@@ -642,6 +675,11 @@ function render() {
           ${renderWeaponEditor(runtime.sheet, record)}
         </div>` : ""}
       </section>
+      <section class="tab-panel ${runtime.openTab === "inventory" ? "active" : ""}" data-panel="inventory" data-type-selected="${actorType ? "true" : "false"}">
+        <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"} ${actorType ? "" : "hidden"}>Adicionar item</button></div>
+        <p class="subtle">Organize os itens deste token. A quantidade, o peso/custo de MOB e a descrição também aparecem na carta quando o Mestre libera o Inventário.</p>
+        ${actorType ? renderInventoryEditor(runtime.sheet, record) : `<div class="empty-state"><span>Escolha o tipo da ficha</span><p>Abra a aba Ficha e selecione Personagem, NPC ou Inimigo para começar.</p></div>`}
+      </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
         <div class="target-roll-panel"><label class="field"><span>Margem de Sucesso (MS) / alvo</span><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></label><label class="field"><span>Dados da MS</span><select id="target-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(count) === String(runtime.targetDice) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label><label class="field"><span>Modificador (MOD) da MS</span><input id="target-modifier" type="number" value="${htmlEscape(runtime.targetModifier)}" /></label><button class="button secondary" id="roll-target">Rolar Margem de Sucesso</button></div>
@@ -649,6 +687,7 @@ function render() {
         <div class="roll-modifier-grid">${ACTIONS.map((action) => inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })).join("")}</div>
         <div class="roll-grid">${ACTIONS.map((action, index) => `<button class="roll-button" data-roll="${index}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>`).join("")}</div>
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar recentes</button></div>
+        <p class="subtle">A lista recomeça após 20 rolagens. Todas continuam disponíveis no Histórico.</p>
         <div class="roll-results" id="roll-results">${renderRollList()}</div>
       </section>
       <section class="tab-panel ${runtime.openTab === "combat" ? "active" : ""}" data-panel="combat">
@@ -658,7 +697,8 @@ function render() {
         ${runtime.role !== "GM" ? `<p class="subtle">O mestre controla a iniciativa e avança os turnos. Ações individuais podem ser roladas abaixo.</p>` : ""}
         <div class="section-heading"><div><span class="section-kicker">AÇÃO DO TURNO</span><h2>Resolver ação</h2></div><span class="tiny-note">${Number(currentTurnEntry?.actionsUsed) || 0}/${actorIsEnemy ? 1 : 2} ações usadas neste turno</span></div>
         ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action">${actionOptions.map(({ value, label }) => `<option value="${value}" ${selectedAction === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>${combatActionFields}</div><div class="combat-controls"><button class="button primary" id="resolve-action">Rolar e resolver ação</button></div><p class="subtle">Ataque, Autodefesa, Ajuda e Habilidade gastam 1 ação. Feitiços gastam 2. Os custos em recursos são cobrados mesmo quando a rolagem falha.</p>`}
-        <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Registro do combate</h2></div></div>
+        <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Registro do combate</h2></div><button class="text-button" id="clear-combat-log">Limpar registro</button></div>
+        <p class="subtle">O registro recomeça após 20 entradas. Limpar esta lista não apaga o Histórico.</p>
         <div class="combat-log">${renderCombatLog()}</div>
       </section>
       <section class="tab-panel ${runtime.openTab === "history" ? "active" : ""}" data-panel="history">
@@ -671,7 +711,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.1</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.2</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -680,7 +720,7 @@ function render() {
 
 function renderRollList() {
   if (!runtime.rolls.length) return `<div class="empty-state"><span>2D6</span><p>As rolagens feitas aqui aparecem neste painel.</p></div>`;
-  return runtime.rolls.slice(0, 12).map((roll) => {
+  return runtime.rolls.slice(0, RECENT_ROLL_LIMIT).map((roll) => {
     const dice = Array.isArray(roll.dice) ? roll.dice.join(" + ") : [roll.die1, roll.die2].filter((value) => value !== undefined).join(" + ");
     const attribute = roll.attributeName ? ` + ${roll.attributeName} ${roll.attributeValue}` : roll.attributeValue !== undefined ? ` + ${roll.attributeValue}` : "";
     const modifierValue = Number(roll.modifier) || 0;
@@ -688,6 +728,11 @@ function renderRollList() {
     const result = roll.isTargetRoll ? `Margem de Sucesso (MS) sorteada: ${roll.total}` : roll.success ? `Sucesso · Margem de Sucesso (MS) ${roll.target}` : `Abaixo da Margem de Sucesso (MS) ${roll.target}`;
     return `<article class="roll-result ${roll.isTargetRoll ? "neutral" : roll.success ? "success" : "failure"}"><div><strong>${htmlEscape(roll.characterName)} · ${htmlEscape(roll.action)}</strong><small>${htmlEscape(roll.playerName)} · ${htmlEscape(roll.time)}</small></div><div class="roll-total"><span>${htmlEscape(dice)}${htmlEscape(attribute)}${htmlEscape(modifier)}</span><strong>${htmlEscape(roll.total)}</strong><small>${htmlEscape(result)}</small></div></article>`;
   }).join("");
+}
+
+function addRecentRoll(roll) {
+  const current = runtime.rolls.length >= RECENT_ROLL_LIMIT ? [] : runtime.rolls;
+  runtime.rolls = [roll, ...current];
 }
 
 function renderStartupLoading() {
@@ -773,6 +818,26 @@ function bindEvents() {
     if (!weapon) return;
     weapon[input.dataset.weaponField] = input.value;
     scheduleSave();
+  }));
+  document.querySelectorAll("[data-inventory-field]").forEach((input) => input.addEventListener("input", () => {
+    if (!canEditField("inventory")) { render(); return; }
+    const item = runtime.sheet.inventory[Number(input.dataset.inventoryIndex)];
+    if (!item) return;
+    item[input.dataset.inventoryField] = input.value;
+    scheduleSave();
+  }));
+  document.querySelectorAll("[data-add-inventory-item]").forEach((button) => button.addEventListener("click", () => {
+    if (!canEditField("inventory")) return;
+    runtime.sheet.inventory.push({ name: "", quantity: "1", weight: "0", description: "" });
+    runtime.sheetSection = "inventory";
+    scheduleSave();
+    render();
+  }));
+  document.querySelectorAll("[data-remove-inventory]").forEach((button) => button.addEventListener("click", () => {
+    if (!canEditField("inventory")) return;
+    runtime.sheet.inventory.splice(Number(button.dataset.removeInventory), 1);
+    scheduleSave();
+    render();
   }));
   document.querySelectorAll("[data-ability-field]").forEach((input) => {
     const eventName = input.tagName === "SELECT" || input.type === "checkbox" ? "change" : "input";
@@ -891,6 +956,12 @@ function bindEvents() {
   document.querySelector("#link-character")?.addEventListener("click", linkSelectedCharacter);
   document.querySelectorAll("[data-roll]").forEach((button) => button.addEventListener("click", () => performRoll(Number(button.dataset.roll))));
   document.querySelector("#clear-rolls")?.addEventListener("click", () => { runtime.rolls = []; render(); });
+  document.querySelector("#clear-combat-log")?.addEventListener("click", async () => {
+    const state = await readCombatState();
+    state.log = [];
+    runtime.notice = "Registro do combate limpo. O Histórico foi mantido.";
+    await writeCombatState(state);
+  });
   document.querySelector("#start-combat")?.addEventListener("click", () => startCombatRound(false));
   document.querySelector("#next-turn")?.addEventListener("click", () => advanceCombat(false));
   document.querySelector("#combat-actor")?.addEventListener("change", (event) => { runtime.combatActorId = event.target.value; runtime.combatWeaponIndex = "0"; runtime.combatActionType = "attack"; render(); });
@@ -1276,7 +1347,8 @@ function combatLog(state, message) {
   const time = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date());
   const entry = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, time, message };
   state.history = [entry, ...(state.history || [])].slice(0, HISTORY_LIMIT);
-  state.log = [`${time} · ${message}`, ...(state.log || [])].slice(0, 40);
+  const recentLog = (state.log || []).length >= COMBAT_LOG_LIMIT ? [] : (state.log || []);
+  state.log = [`${time} · ${message}`, ...recentLog];
 }
 
 function initiativeBonus(sheet) {
@@ -1901,7 +1973,7 @@ async function performRoll(actionIndex) {
     time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
     rollId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
   };
-  runtime.rolls = [roll, ...runtime.rolls].slice(0, 50);
+  addRecentRoll(roll);
   await appendRollHistory(roll);
   const resultNode = document.querySelector("#roll-results");
   if (resultNode) resultNode.innerHTML = renderRollList();
@@ -1930,7 +2002,7 @@ async function performTargetRoll() {
     time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
     rollId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
   };
-  runtime.rolls = [roll, ...runtime.rolls].slice(0, 50);
+  addRecentRoll(roll);
   await appendRollHistory(roll);
   const resultNode = document.querySelector("#roll-results");
   if (resultNode) resultNode.innerHTML = renderRollList();
@@ -2004,7 +2076,7 @@ async function setupOwlbear() {
   const requestedTab = query.get("tab");
   runtime.openTab = requestedAction === "roll" ? "rolls"
     : ["attack", "initiative"].includes(requestedAction) ? "combat"
-      : ["sheet", "rolls", "combat", "history"].includes(requestedTab) ? requestedTab : "sheet";
+      : ["sheet", "inventory", "rolls", "combat", "history"].includes(requestedTab) ? requestedTab : "sheet";
   const sceneMetadata = await OBR.scene.getMetadata();
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
   runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], ...(sceneMetadata?.[COMBAT_KEY] || {}) };
@@ -2133,7 +2205,7 @@ async function setupOwlbear() {
   OBR.broadcast.onMessage(BROADCAST_CHANNEL, ({ data }) => {
     if (!data?.action || !Number.isFinite(data.total)) return;
     const roll = { ...data, time: data.time || "na mesa" };
-    runtime.rolls = [roll, ...runtime.rolls].slice(0, 50);
+    addRecentRoll(roll);
     const resultNode = document.querySelector("#roll-results");
     if (resultNode) resultNode.innerHTML = renderRollList();
   });

@@ -48,6 +48,12 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.2
+
+- Resultados recentes e registro de combate reiniciam a lista quando uma nova entrada chega após completar 20. O botão de limpar resultados afeta somente a lista local; limpar o registro de combate apaga apenas o registro curto compartilhado. Nenhum dos dois apaga o Histórico.
+- O inventário agora tem itens com nome, quantidade, peso/custo de MOB e descrição opcional. Textos antigos são mantidos como nomes de itens na migração.
+- Há um atalho **Inventário** ao lado de **Ficha** na navegação rápida da janela flutuante.
+
 ### Observações da versão 0.5.1
 
 - O tipo da ficha (Personagem, NPC ou Inimigo) aparece no primeiro bloco da aba Ficha. Para tokens sem ficha, a ficha só é criada e vinculada depois de escolher o tipo e clicar em “Criar/vincular ficha”.
