@@ -294,6 +294,7 @@ let runtime = {
   combatLinkSyncRequested: false,
   combatLinkSyncTimer: 0,
   combatLinkPendingItems: null,
+  combatLinkSourceId: "",
 };
 
 function normalizeInventoryItems(inventory) {
@@ -965,16 +966,59 @@ async function syncCombatLinks(items = null) {
   }
 }
 
-async function createCombatLinkFromDrop(sourceId, targetId, kind) {
+async function createCombatLinkBetween(sourceId, targetId, kind) {
   try {
     const items = await OBR.scene.items.getItems([sourceId, targetId]);
     const source = items.find((item) => item.id === sourceId && item.layer === "CHARACTER");
     const target = items.find((item) => item.id === targetId && item.layer === "CHARACTER");
-    if (!source || !target) return;
+    if (!source || !target) return false;
     await createCombatLink(source, target, kind);
+    return true;
   } catch (error) {
     console.warn("Não foi possível criar a ligação entre tokens", error);
+    return false;
   }
+}
+
+function showCombatLinkNotification(message, variant = "INFO") {
+  void OBR.notification.show(message, variant).catch((error) => console.warn("Não foi possível mostrar o aviso da ligação", error));
+}
+
+function finishCombatLinkSelection(sourceId, targetId, kind) {
+  void (async () => {
+    const created = await createCombatLinkBetween(sourceId, targetId, kind);
+    showCombatLinkNotification(created ? "Ligação criada entre os tokens." : "Não foi possível criar a ligação entre os tokens.", created ? "SUCCESS" : "ERROR");
+  })();
+}
+
+function handleCombatLinkToolClick(context, event) {
+  if (runtime.role !== "GM") return false;
+  const target = !event.transformer && event.target?.layer === "CHARACTER" ? event.target : null;
+  if (!target) {
+    if (runtime.combatLinkSourceId) {
+      runtime.combatLinkSourceId = "";
+      showCombatLinkNotification("Seleção cancelada. Clique no token de origem para começar.", "WARNING");
+    } else {
+      showCombatLinkNotification("Clique diretamente em um token para escolher a origem da ligação.", "WARNING");
+    }
+    return false;
+  }
+
+  if (!runtime.combatLinkSourceId) {
+    runtime.combatLinkSourceId = target.id;
+    showCombatLinkNotification(`Origem: ${target.name || "token"}. Agora clique no token de destino.`);
+    return false;
+  }
+
+  const sourceId = runtime.combatLinkSourceId;
+  runtime.combatLinkSourceId = "";
+  if (sourceId === target.id) {
+    showCombatLinkNotification("Escolha dois tokens diferentes para criar a ligação.", "WARNING");
+    return false;
+  }
+  const kind = context?.metadata?.kind === "help" ? "help" : "attack";
+  finishCombatLinkSelection(sourceId, target.id, kind);
+  return false;
 }
 
 async function setupCombatLinkTool(publicBase) {
@@ -984,20 +1028,17 @@ async function setupCombatLinkTool(publicBase) {
   await OBR.tool.create({ id: COMBAT_LINK_TOOL_ID, icons: [{ icon: iconUrl, label: "Ligar tokens", filter: { roles: ["GM"] } }] });
   await OBR.tool.createMode({
     id: COMBAT_LINK_MODE_ID,
-    icons: [{ icon: iconUrl, label: "Arrastar entre tokens", filter: { activeTools: [COMBAT_LINK_TOOL_ID], roles: ["GM"] } }],
-    onToolDragStart(_context, event) {
-      runtime.linkDragSourceId = !event.transformer && event.target?.layer === "CHARACTER" ? event.target.id : "";
+    icons: [{ icon: iconUrl, label: "Clique na origem e no destino", filter: { activeTools: [COMBAT_LINK_TOOL_ID], roles: ["GM"] } }],
+    onToolClick(context, event) {
+      return handleCombatLinkToolClick(context, event);
     },
-    onToolDragEnd(context, event) {
-      const sourceId = runtime.linkDragSourceId;
-      runtime.linkDragSourceId = "";
-      const target = event.target?.layer === "CHARACTER" ? event.target : null;
-      if (!sourceId || !target || sourceId === target.id) return;
-      const kind = context?.metadata?.kind === "help" ? "help" : "attack";
-      void createCombatLinkFromDrop(sourceId, target.id, kind);
+    onKeyDown(event) {
+      if (event.key === "Escape" && runtime.combatLinkSourceId) {
+        runtime.combatLinkSourceId = "";
+        showCombatLinkNotification("Seleção cancelada.", "WARNING");
+      }
     },
-    onToolDragCancel() { runtime.linkDragSourceId = ""; },
-    onDeactivate() { runtime.linkDragSourceId = ""; },
+    onDeactivate() { runtime.combatLinkSourceId = ""; },
   });
 }
 
@@ -1641,7 +1682,7 @@ function render() {
         <div class="section-heading"><div><span class="section-kicker">ORDEM DOS TURNOS</span><h2>Rodada ${runtime.combatState.round || 0}</h2></div><span class="tiny-note">Empates: nova rolagem automática</span></div>
         <div class="combat-order">${renderCombatOrder(combatants)}</div>
         <div class="combat-controls"><button class="button secondary" id="start-combat" ${runtime.role === "GM" ? "" : "disabled"}>Rolar iniciativa de todos</button><button class="button secondary" id="next-turn" ${runtime.role === "GM" ? "" : "disabled"}>Encerrar turno / próxima rodada</button></div>
-        ${runtime.role === "GM" && runtime.inOwlbear ? `<div class="token-link-controls"><label class="field"><span>Tipo de ligação</span><select id="token-link-kind"><option value="attack">Ataque (vermelho)</option><option value="help">Ajuda (verde)</option></select></label><button class="button secondary" id="draw-token-link">Ligar tokens</button><button class="text-button" id="clear-token-links">Limpar linhas</button><p class="subtle">Ative e arraste do token que age até o alvo para desenhar uma seta. As setas acompanham os tokens.</p></div>` : ""}
+        ${runtime.role === "GM" && runtime.inOwlbear ? `<div class="token-link-controls"><label class="field"><span>Tipo de ligação</span><select id="token-link-kind"><option value="attack">Ataque (vermelho)</option><option value="help">Ajuda (verde)</option></select></label><button class="button secondary" id="draw-token-link">Ligar tokens</button><button class="text-button" id="clear-token-links">Limpar linhas</button><p class="subtle">Ative a ferramenta e clique no token de origem; depois clique no token de destino. Clique em um espaço vazio ou pressione Esc para cancelar. As linhas acompanham os tokens.</p></div>` : ""}
         ${runtime.role !== "GM" ? `<p class="subtle">O mestre controla a iniciativa e avança os turnos. Ações individuais podem ser roladas abaixo.</p>` : ""}
         <div class="section-heading"><div><span class="section-kicker">AÇÃO DO TURNO</span><h2>Resolver ação</h2></div><span class="tiny-note">${Number(currentTurnEntry?.actionsUsed) || 0}/${actorIsEnemy ? 1 : 2} ações usadas neste turno</span></div>
         ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action">${actionOptions.map(({ value, label }) => `<option value="${value}" ${selectedAction === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>${combatActionFields}</div><div class="combat-controls"><button class="button primary" id="resolve-action" ${runtime.role === "GM" ? "" : "disabled"}>Rolar e resolver ação</button></div><p class="subtle">Ataque, Autodefesa, Ajuda e Habilidade gastam 1 ação. Feitiços gastam 2. Os custos são cobrados mesmo quando a rolagem falha.</p>${runtime.role !== "GM" ? `<p class="readonly-note">A resolução automática fica com o Mestre. Jogadores fazem testes na aba Rolagem Animadversio depois que a MS for publicada.</p>` : ""}`}
@@ -1660,7 +1701,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.8</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.9</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -2174,7 +2215,7 @@ function bindEvents() {
     try {
       await OBR.tool.setMetadata(COMBAT_LINK_TOOL_ID, { kind });
       await OBR.tool.activateMode(COMBAT_LINK_TOOL_ID, COMBAT_LINK_MODE_ID);
-      runtime.notice = `Arraste do token que age até o alvo para marcar ${kind === "help" ? "ajuda" : "ataque"}.`;
+      runtime.notice = `Clique no token de origem e depois no de destino para marcar ${kind === "help" ? "ajuda" : "ataque"}.`;
       render();
     } catch (error) {
       console.warn("Não foi possível ativar a ligação entre tokens", error);

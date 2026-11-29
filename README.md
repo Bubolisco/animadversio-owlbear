@@ -48,10 +48,14 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **SrBubolisco** é o mestre e criador do sistema. A identidade visual do sistema está incluída nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.9
+
+- As ligações entre tokens agora são criadas com dois cliques (origem e destino), sem arrastar tokens. Notificações confirmam a origem e a criação da linha; clicar no vazio ou pressionar Esc cancela a seleção.
+- O reposicionamento das linhas é agrupado durante mudanças na cena para reduzir atualizações de sincronização na sala.
+
 ### Observações da versão 0.5.8
 
-- As setas entre tokens não deixam mais a interação aguardando a leitura completa da cena; os tokens são consultados pelo identificador após o gesto terminar.
-- O reposicionamento das setas é agrupado durante movimentos de tokens para reduzir atualizações de sincronização na sala.
+- As setas entre tokens consultam somente os dois tokens envolvidos após o gesto; o reposicionamento das linhas é agrupado durante movimentos para reduzir atualizações de sincronização.
 
 ### Observações da versão 0.5.7
 
