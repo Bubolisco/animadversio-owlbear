@@ -37,7 +37,7 @@ button { cursor: pointer; }
 .sigil { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border: 1px solid #776044; border-radius: 12px; color: var(--gold); background: #2b2220; font: 700 21px "Literata", Georgia, serif; }
 .sigil.small { width: 34px; height: 34px; border-radius: 10px; font-size: 17px; }
 .profile-pill, .chip { border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; color: var(--muted); background: #211d1b; font-size: 10px; }
-.tabs { display: flex; gap: 6px; padding: 15px 0 6px; }
+.tabs { position: sticky; top: 0; z-index: 20; display: flex; justify-content: flex-end; gap: 6px; width: fit-content; max-width: 100%; margin: 8px 0 6px auto; padding: 7px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: #171515ed; box-shadow: 0 6px 18px #0006; }
 .tab { padding: 8px 14px; border: 1px solid transparent; border-radius: 9px; color: var(--muted); background: transparent; font-size: 12px; }
 .tab.active { border-color: #554735; color: var(--gold); background: #2b2520; }
 .sheet-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: #1b1817; }
@@ -206,6 +206,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .topbar { align-items: flex-start; flex-direction: column; }
   .topbar-tools { width: 100%; justify-content: space-between; }
   .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs { justify-content: flex-start; width: 100%; }
   .visibility-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .target-roll-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roll-modifier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

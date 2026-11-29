@@ -48,6 +48,13 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.3.9
+
+- O texto sob os tokens agora acompanha o tamanho da peça: em uma grade de 5 ft, um token de 15 ft recebe fonte 60. Há um tamanho mínimo para manter a leitura. Um tamanho definido manualmente no Owlbear é preservado.
+- As abas Ficha, Rolagens, Combate e Carta ficam presas no topo da janela enquanto o conteúdo rola. O menu do botão direito do token oferece atalhos para cada aba, além de iniciativa e ataque.
+- “Abrir ficha de Personagem” abre a ficha editável vinculada ao token. A abertura da janela tenta reabrir uma janela já existente, evitando que o atalho pareça não responder.
+- “Efetuar ataque” abre Combate com o token escolhido como atacante; selecione o alvo e resolva a ação para o sistema calcular acerto, dano, modificador e TDP.
+
 ### Observações da versão 0.3.8
 
 - A lista de jogadores atualiza quando alguém entra ou sai da sala. Quem abre a extensão aparece pelo nome; jogadores que ainda não abriram aparecem com um identificador curto. Escolher alguém no campo “Jogador responsável” agora vincula a ficha ao token, mesmo que ainda não houvesse ficha criada.

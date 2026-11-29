@@ -868,12 +868,51 @@ async function saveSheetForItem(itemId, sourceSheet, recordPatch = {}) {
   await ensureCharacterLabel(runtime.items.find((item) => item.id === itemId), sheet);
 }
 
+function tokenLabelFontSize(item) {
+  const imageWidth = Number(item.image?.width) || 0;
+  const imageDpi = Number(item.grid?.dpi) || 0;
+  const scaleX = Math.abs(Number(item.scale?.x) || 1);
+  const widthInCells = imageWidth > 0 && imageDpi > 0 ? (imageWidth / imageDpi) * scaleX : 3;
+  return Math.max(18, Math.min(120, Math.round(widthInCells * 20)));
+}
+
 function applyCharacterLabel(item, sheet) {
   if (item.layer !== "CHARACTER" || item.type !== "IMAGE") return;
   item.metadata = item.metadata || {};
-  if (!item.metadata[LABEL_KEY]) {
-    item.metadata[LABEL_KEY] = { text: item.text || null, textItemType: item.textItemType || null };
+  const previousLabel = item.metadata[LABEL_KEY] || {};
+  const currentFontSize = Number(item.text?.style?.fontSize) || 0;
+  const originalFontSize = Number(previousLabel.text?.style?.fontSize) || 0;
+  let mode = previousLabel.mode;
+  let fontSize = Number(previousLabel.fontSize) || 0;
+
+  if (!mode) {
+    if (originalFontSize > 12) {
+      mode = "manual";
+      fontSize = originalFontSize;
+    } else if (currentFontSize > 12) {
+      mode = "manual";
+      fontSize = currentFontSize;
+    } else {
+      mode = "auto";
+    }
+  } else if (mode === "auto" && previousLabel.appliedFontSize && currentFontSize > 0 && currentFontSize !== Number(previousLabel.appliedFontSize)) {
+    mode = "manual";
+    fontSize = currentFontSize;
+  } else if (mode === "manual" && previousLabel.appliedFontSize && currentFontSize > 0 && currentFontSize !== Number(previousLabel.appliedFontSize)) {
+    fontSize = currentFontSize;
   }
+  if (mode === "auto") fontSize = tokenLabelFontSize(item);
+  fontSize = Math.max(18, Math.min(120, Math.round(fontSize || tokenLabelFontSize(item))));
+
+  item.metadata[LABEL_KEY] = {
+    ...previousLabel,
+    text: Object.hasOwn(previousLabel, "text") ? previousLabel.text : item.text || null,
+    textItemType: previousLabel.textItemType || item.textItemType || null,
+    mode,
+    fontSize,
+    appliedFontSize: fontSize,
+    scaleX: Number(item.scale?.x) || 1,
+  };
   const label = characterLabelText(sheet, item.name);
   const labelImage = buildImage(item.image, item.grid)
     .plainText(label)
@@ -888,7 +927,7 @@ function applyCharacterLabel(item, sheet) {
     .textAlign("CENTER")
     .textAlignVertical("MIDDLE")
     .fontFamily("Arial")
-    .fontSize(12)
+    .fontSize(fontSize)
     .fontWeight(700)
     .textPadding(4)
     .build();
@@ -909,7 +948,13 @@ function characterLabelText(sheet, fallbackName = "") {
 
 async function ensureCharacterLabel(item, sheet) {
   const expectedLabel = characterLabelText(sheet, item?.name);
-  if (item?.type !== "IMAGE" || item.text?.plainText === expectedLabel && item.textItemType === "LABEL") return;
+  const labelSettings = item?.metadata?.[LABEL_KEY] || {};
+  const currentFontSize = Number(item?.text?.style?.fontSize) || 0;
+  const labelTextMatches = item?.text?.plainText === expectedLabel && item.textItemType === "LABEL";
+  const needsAutoResize = labelSettings.mode !== "manual"
+    && Math.abs((Number(item?.scale?.x) || 1) - (Number(labelSettings.scaleX) || 1)) > 0.001;
+  const needsFontRepair = currentFontSize > 0 && currentFontSize < 18;
+  if (item?.type !== "IMAGE" || (labelTextMatches && !needsAutoResize && !needsFontRepair)) return;
   try {
     await OBR.scene.items.updateItems([item], (items) => {
       for (const character of items) applyCharacterLabel(character, sheet);
@@ -1534,7 +1579,10 @@ async function setupOwlbear() {
   runtime.cardMode = query.get("mode") === "card";
   runtime.popoverId = query.get("popoverId") || "";
   const requestedAction = query.get("action");
-  runtime.openTab = requestedAction === "roll" ? "rolls" : ["attack", "initiative"].includes(requestedAction) ? "combat" : "sheet";
+  const requestedTab = query.get("tab");
+  runtime.openTab = requestedAction === "roll" ? "rolls"
+    : ["attack", "initiative"].includes(requestedAction) ? "combat"
+      : ["sheet", "rolls", "combat"].includes(requestedTab) ? requestedTab : "sheet";
   const sceneMetadata = await OBR.scene.getMetadata();
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
   runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], ...(sceneMetadata?.[COMBAT_KEY] || {}) };
@@ -1570,9 +1618,12 @@ async function setupOwlbear() {
     runtime.startupStep = "preparando as opções dos personagens";
     try {
       try { await OBR.contextMenu.remove(`${EXTENSION_ID}/character-menu`); } catch { /* remove o menu da versão anterior */ }
+      try { await OBR.contextMenu.remove(`${EXTENSION_ID}/menu/roll`); } catch { /* remove o atalho anterior de rolagens */ }
       const menuEntries = [
-      { key: "card", label: "Abrir ficha de Personagem", mode: "card", role: ["GM", "PLAYER"] },
-        { key: "roll", label: "Rolar Dados", action: "roll", role: ["GM", "PLAYER"] },
+        { key: "sheet", label: "Abrir ficha de Personagem", tab: "sheet", role: ["GM", "PLAYER"] },
+        { key: "rolls", label: "Abrir Rolagens", tab: "rolls", role: ["GM", "PLAYER"] },
+        { key: "combat", label: "Abrir Combate", tab: "combat", role: ["GM", "PLAYER"] },
+        { key: "card", label: "Abrir carta do Personagem", mode: "card", role: ["GM", "PLAYER"] },
         { key: "initiative", label: "Rolar Iniciativa", action: "initiative", role: ["GM"] },
         { key: "attack", label: "Efetuar ataque", action: "attack", role: ["GM", "PLAYER"] },
       ];
@@ -1582,21 +1633,27 @@ async function setupOwlbear() {
         await OBR.contextMenu.create({
           id,
           icons: [{ icon: iconUrl, label: entry.label, filter: { roles: entry.role, every: [{ key: "layer", value: "CHARACTER" }] } }],
-          onClick(context, elementId) {
+          async onClick(context, elementId) {
             const character = context.items.find((item) => item.layer === "CHARACTER");
             if (!character) return;
             if (entry.action === "initiative") void startCombatRound();
-            const popoverId = `${EXTENSION_ID}/${entry.key}/${character.id}`;
-            const path = entry.mode === "card"
-              ? `index.html?mode=card&itemId=${encodeURIComponent(character.id)}&popoverId=${encodeURIComponent(popoverId)}`
-              : `index.html?action=${entry.action}&itemId=${encodeURIComponent(character.id)}&popoverId=${encodeURIComponent(popoverId)}`;
-            OBR.popover.open({
-              id: popoverId,
-              url: new URL(path, publicBase).href,
-              width: entry.key === "card" ? Math.min(runtime.windowWidth, 480) : runtime.windowWidth,
-              height: entry.key === "card" ? Math.min(runtime.windowHeight, 720) : runtime.windowHeight,
-              anchorElementId: elementId,
-            });
+            const popoverId = `${EXTENSION_ID}/${entry.key}/${character.id}/${runtime.playerId || "local"}`;
+            const params = new URLSearchParams({ itemId: character.id, popoverId });
+            if (entry.mode === "card") params.set("mode", "card");
+            if (entry.action) params.set("action", entry.action);
+            if (entry.tab) params.set("tab", entry.tab);
+            try {
+              try { await OBR.popover.close(popoverId); } catch { /* ainda não estava aberta */ }
+              await OBR.popover.open({
+                id: popoverId,
+                url: new URL(`index.html?${params.toString()}`, publicBase).href,
+                width: entry.mode === "card" ? Math.min(runtime.windowWidth, 480) : runtime.windowWidth,
+                height: entry.mode === "card" ? Math.min(runtime.windowHeight, 720) : runtime.windowHeight,
+                anchorElementId: elementId,
+              });
+            } catch (error) {
+              console.warn(`Não foi possível abrir ${entry.label}`, error);
+            }
           },
         });
       }
@@ -1609,6 +1666,19 @@ async function setupOwlbear() {
   runtime.startupStep = "finalizando a tela da ficha";
   OBR.scene.items.onChange((items) => {
     runtime.items = items;
+    if (!runtime.dirty) {
+      for (const candidate of items) {
+        const linkedRecord = candidate.layer === "CHARACTER" ? candidate.metadata?.[META_KEY] : null;
+        if (!linkedRecord?.sheet || (runtime.role !== "GM" && linkedRecord.ownerPlayerId !== runtime.playerId)) continue;
+        const labelSettings = candidate.metadata?.[LABEL_KEY] || {};
+        const scaleChanged = labelSettings.mode !== "manual"
+          && Math.abs((Number(candidate.scale?.x) || 1) - (Number(labelSettings.scaleX) || 1)) > 0.001;
+        const fontTooSmall = Number(candidate.text?.style?.fontSize) > 0 && Number(candidate.text.style.fontSize) < 18;
+        if (scaleChanged || fontTooSmall) {
+          void ensureCharacterLabel(candidate, normalizeSheet(linkedRecord.sheet || blankSheet(candidate.name || "")));
+        }
+      }
+    }
     const item = items.find((candidate) => candidate.id === runtime.selectedItemId);
     if (item?.metadata?.[META_KEY] && !runtime.dirty) {
       runtime.record = item.metadata[META_KEY];
