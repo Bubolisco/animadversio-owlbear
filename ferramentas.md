@@ -1,7 +1,7 @@
 # Ferramentas, funções e regras da extensão
 
 **Projeto:** Animadversio – Apoio de Mesa para Owlbear Rodeo  
-**Versão conferida:** 0.5.13  
+**Versão conferida:** 0.5.14  
 **Auditoria estática:** 29/11/2026
 
 Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise foi estática: não consultei bases de vulnerabilidades em tempo real, não instalei dependências e não validei fluxos dentro de uma sala Owlbear. As permissões efetivas da plataforma e a sincronização entre vários clientes precisam de verificação prática antes de uma publicação.
@@ -44,7 +44,7 @@ As rolagens recentes aparecem na aba e são limitadas às 20 entradas mais recen
 - **Iniciativa:** o Mestre inicia a rodada. Cada combatente rola 1D6 mais seu bônus; empates são rerrolados até 100 vezes e, persistindo, a ordem é desempata pelo identificador do token.
 - **Turnos e ações:** Personagens e NPCs têm até 2 pontos de ação por turno; Inimigos têm 1. Feitiços custam 2 pontos; outras ações individuais custam 1. Há limite de um ataque comum e uma habilidade situacional por turno, salvo ataque extra concedido por efeito. O custo de recurso de Ataque, Autodefesa e Ajuda é configurável na ficha. Ações coletivas usam os turnos completos dos participantes e têm regra própria abaixo.
 - **Resolução:** o Mestre executa as ações pelo painel de combate. Jogadores só podem resolver, por esse painel, ações do próprio personagem vinculado; inimigos e NPCs sem jogador vinculado ficam sob controle do Mestre.
-- **Bônus por Grau:** cada ficha pode escolher efeitos para Ataque, Ajuda e Autodefesa nos limites 12, 15 e 18. Só o maior Grau alcançado é aplicado. Os efeitos padrão seguem a ficha física; rolagens adicionais dos bônus de Ataque/Ajuda também geram avisos para a mesa.
+- **Bônus por Grau:** cada ficha pode escolher efeitos na sequência Ataque, Autodefesa e Ajuda, com limites 12, 15 e 18. Só o maior Grau alcançado é aplicado. Os efeitos padrão seguem a ficha física; rolagens adicionais dos bônus de Ataque/Ajuda também geram avisos para a mesa.
 - **Ações coletivas:** União e Ataque Crítico aceitam Personagens/NPCs que ainda não iniciaram seu turno na rodada. Exigem pelo menos dois participantes, incluindo quem está no turno atual, e um Inimigo como alvo. Cada participante paga 3 MOB na União ou 4 MOB no Ataque Crítico, e perde as duas ações do turno mesmo se o teste falhar. Há no máximo uma ação coletiva por rodada.
 - **Avanço de rodada:** o Mestre avança a ordem. Ao encerrar a rodada, o código recupera a Execução conforme a reserva configurada e rola a iniciativa da rodada seguinte.
 - **Registro do combate:** guarda as últimas 20 entradas, com rolagens e resultados de combate. O botão Limpar registro limpa apenas esta lista; o Histórico permanece.
@@ -58,6 +58,10 @@ O histórico compartilhado registra fórmulas, resultados, margens, iniciativa, 
 ### Examinar token
 
 A ferramenta de fundo registra uma inspeção ao manter o cursor sobre um token por cerca de 1 segundo. Exibe tipo, nome, condições ativas, raça, arquétipo, nível, VIT e dados de combate (HDC ou ND/MS para inimigos e TDP), respeitando a configuração de visibilidade da carta para participantes; o Mestre vê os campos. Os ícones de condição aparecem logo abaixo do nome. A janela fecha quando o cursor deixa o token ou quando a inspeção é encerrada.
+
+### Ajuda contextual e organização da ficha
+
+As explicações curtas aparecem em uma dica flutuante ao passar o cursor sobre o título do campo. O botão `?` abre uma caixa com a explicação completa e um exemplo. Na ficha de Inimigo, Dados de combate permite editar ND e MS fixa e mostra a HDC calculada por ND × 3. As escolhas de Bônus por Grau aparecem na ordem Ataque, Autodefesa e Ajuda.
 
 ### Ligar tokens
 
@@ -187,7 +191,7 @@ Ao reduzir VIT de inimigo de um valor acima de zero para zero, a extensão faz u
 ### Inconsistências corrigidas nesta revisão
 
 1. **Empate contra MS:** removido da classificação; igualdade com a MS agora é sucesso nos avisos e no Histórico.
-2. **Graus de bônus:** Ataque, Ajuda e Autodefesa permitem escolher um efeito por Grau (12/15/18); somente o maior Grau alcançado é aplicado. A resolução de Ajuda usa o resultado do próprio teste para identificar o Grau, sem depender de uma variável inexistente.
+2. **Graus de bônus:** Ataque, Autodefesa e Ajuda permitem escolher um efeito por Grau (12/15/18); somente o maior Grau alcançado é aplicado. A resolução de Ajuda usa o resultado do próprio teste para identificar o Grau, sem depender de uma variável inexistente.
 3. **Ícones de condição:** os SVGs usam cor marfim para fundos escuros; os marcadores atuais ficam abaixo do rótulo dos tokens e acompanham seu movimento. A inspeção flutuante também mostra ícones e nomes das condições ativas.
 4. **Ações coletivas:** União e Ataque Crítico foram adicionados com custo fixo por participante, perda dos turnos e limite de uma por rodada.
 5. **Sobrevida:** ao chegar a 0 VIT, Personagens e NPCs iniciam tentativas, uma por vez; cada resultado é comunicado e três fracassos causam morte. O trauma de Insano(a) continua pendente da lista que o Mestre enviará.
@@ -274,6 +278,9 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `acceptIncomingRollToast`: aplica a janela de frequência de avisos e descarta IDs já vistos.
 - `openBackgroundRollToast`: abre o aviso recebido como popover no Owlbear.
 - `renderTokenInfo`: desenha a ficha compacta de inspeção do token.
+- `helpIconButton`: cria o botão `?` vinculado a uma explicação e a um exemplo.
+- `helpExampleForTitle`: seleciona o exemplo demonstrativo pelo código do campo.
+- `openHelpDialog`: abre a caixa flutuante acessível com o texto completo e o exemplo.
 - `conditionIconPosition`: calcula a posição dos ícones abaixo do rótulo do token.
 - `scheduleConditionIconSync`: agrupa atualizações de ícones após mudanças na cena.
 - `closeHoverPopover`: fecha o popover de inspeção ativo.
@@ -303,7 +310,7 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `activeRecord`: obtém o vínculo da ficha atualmente selecionada.
 - `canEdit`: verifica se o usuário pode editar a ficha inteira; sem uso encontrado na versão auditada.
 - `canEditField`: verifica se o usuário pode editar um grupo de campos.
-- `canManageOwnedRule`: permite ao Mestre ou ao dono da ficha escolher os Graus de Ataque, Ajuda e Autodefesa ou resolver Sobrevida.
+- `canManageOwnedRule`: permite ao Mestre ou ao dono da ficha escolher os Graus de Ataque, Autodefesa e Ajuda ou resolver Sobrevida.
 - `inputField`: cria campos de entrada com rótulo, valor, limites e permissão.
 - `playerOptions`: constrói opções de jogador responsável.
 - `normalizePartyPlayers`: padroniza os dados da lista de participantes.
@@ -315,7 +322,10 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `renderWeaponOptions`: cria as opções de armamento para a ação selecionada.
 - `renderActionCostEditor`: exibe configuração de custo das ações comuns.
 - `renderGradeBonusEditor`: cria os três seletores de bônus (limites 12/15/18) para uma ação.
-- `renderGradeBonusEditors`: apresenta os seletores de Ataque, Ajuda e Autodefesa na ficha.
+- `renderGradeBonusEditors`: apresenta os seletores na ordem Ataque (1), Autodefesa (2) e Ajuda (3).
+- `renderEnemyCombatEditor`: permite editar ND e MS fixa e mostra a HDC derivada do ND.
+- `fieldTitleMarkup`: monta títulos acessíveis com dica flutuante e botão de ajuda.
+- `textareaField`: monta campos de texto longo com título, dica e explicação completa.
 - `renderWeaponEditor`: exibe edição dos armamentos de personagem/NPC.
 - `renderEnemyAttackEditor`: exibe ataques configurados para inimigos.
 - `renderInventoryEditor`: exibe edição do inventário.

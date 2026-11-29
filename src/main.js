@@ -2,7 +2,7 @@ import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
-const APP_VERSION = "0.5.13";
+const APP_VERSION = "0.5.14";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
@@ -132,6 +132,29 @@ const RESOURCE_EXPLANATIONS = {
 const COMBAT_EXPLANATIONS = {
   HDC: "Habilidade de Combate: representa a aptidão para o combate e melhora as condições de luta, incluindo a chance de evitar ataques e agir primeiro. É definida pela Raça, Arquétipo, armaduras, vestimentas, habilidades e feitiços.",
   ND: "Nível de Dificuldade: escala a dificuldade de uma tarefa ou o perigo de um inimigo. A HDC do inimigo equivale a ND × 3; quando não há MS cadastrada, a MS é 1D6 + HDC.",
+  MS: "Margem de Sucesso: número que um teste precisa alcançar. O resultado final igual ou maior que a MS é sucesso. Em inimigos, uma MS preenchida é fixa; se ficar vazia, o sistema calcula 1D6 + HDC.",
+};
+
+const FIELD_HELP_EXAMPLES = {
+  COG: "Exemplo: em Percepção, 2D6 (7) + COG 3 + MOD 1 resulta em 11; compare 11 com a MS definida pelo Mestre.",
+  DES: "Exemplo: em Autodefesa, 2D6 (8) + DES 4 resulta em 12; esse resultado alcança o Grau 1.",
+  IND: "Exemplo: Ajuda usa 2D6 + IND + MOD; IND 3 e dados 8 resultam em 11 antes do modificador.",
+  INT: "Exemplo: Conversação usa 2D6 + INT + MOD para tentar alcançar a MS definida pelo Mestre.",
+  VIG: "Exemplo: Ataque usa 2D6 + VIG + MOD antes de comparar o resultado com a MS do alvo.",
+  SOR: "Exemplo: Sorte, Sentido Apurado e Manipulação usam SOR junto aos 2D6 e ao MOD configurado.",
+  VIT: "Exemplo: VIG 3 define VIT máxima 15. Se a ficha estiver em 10 e sofrer 4 de dano, fica com 6 VIT.",
+  SAN: "Exemplo: IND 4 define SAN máxima 15. Perdas de SAN diminuem o valor atual sem ultrapassar esse máximo.",
+  MOB: "Exemplo: DES 3 define MOB máxima 9; ações coletivas também consomem MOB de cada participante.",
+  EXE: "Exemplo: COG 4 define EXE máxima 9 para pagar ações de combate comuns.",
+  HAB: "Exemplo: DES 5 define HAB máxima 12 para pagar uma habilidade situacional.",
+  FOR: "Exemplo: SOR 3 define FOR máxima 9 para ações de Narrativa.",
+  MAL: "Exemplo: dois Tomos de Maldição equivalem a 6 MAL, usados para Feitiços.",
+  ENE: "Exemplo: dois Artefatos de Energia acrescentam 6 ENE; a Raça também pode definir um valor inicial.",
+  TDP: "Exemplo: com TDP 2, um dano absorvível de 7 é reduzido em 2 e aplica 5 antes de outras regras.",
+  PDM: "Exemplo: ao acumular PDM durante a aventura, use os pontos para evoluir o personagem de nível.",
+  HDC: "Exemplo: HDC 4 soma aos dados de iniciativa e representa a aptidão do personagem para o combate.",
+  ND: "Exemplo: ND 3 gera HDC 9. Se não houver MS fixa, a MS do inimigo será 1D6 + 9.",
+  MS: "Exemplo: com MS 12, total 12 ou maior é sucesso; total 11 ou menor é fracasso.",
 };
 
 const ACTION_EXPLANATIONS = {
@@ -145,6 +168,17 @@ const ACTION_EXPLANATIONS = {
   manipulation: "Manipulação: 2D6 + SOR + MOD contra o grau bonificador. Custa SAN e pode causar mania, fobia ou trauma. MAN 18: informação sobre o passado; FOB 12: dica específica; TRA 15: informação secreta.",
   union: "União (ação coletiva): 2D6 + INT + MOD contra MS aleatória. Aliados atacam juntos. 2 jogadores reduzem ND do inimigo em 1; 3 reduzem em 2; 4 ou mais reduzem em 3.",
   critical: "Ataque Crítico (ação coletiva): 2D6 + INT contra MS aleatória. Com 2 jogadores, dano ×2; com 3, ×3; com 4 ou mais, ×4.",
+};
+
+const ACTION_HELP_EXAMPLES = {
+  attack: "Exemplo: 2D6 8 + VIG 3 + MOD 1 = 12. Se a MS do alvo for 11, o ataque acerta; o Grau alcançado também pode aplicar o bônus escolhido na ficha.",
+  autodefense: "Exemplo: 2D6 9 + DES 3 = 12. Se esse resultado alcançar a MS inimiga, a Autodefesa tem sucesso e ativa o bônus configurado para o Grau 1.",
+  help: "Exemplo: 2D6 7 + IND 4 = 11. Compare com a MS aleatória; se tiver sucesso, aplique cura, proteção ou apoio e o bônus do maior Grau alcançado.",
+  perception: "Exemplo: 2D6 8 + COG 3 = 11 contra MS 10; o personagem percebe a pista descrita pelo Mestre.",
+  conversation: "Exemplo: 2D6 7 + INT 4 = 11 contra MS 9; o diálogo alcança o objetivo narrativo estabelecido.",
+  luck: "Exemplo: o Mestre pede um teste de Sorte com MS 12; some 2D6, SOR e o MOD configurado.",
+  keenSense: "Exemplo: o Mestre pede para localizar um som escondido; some 2D6 + SOR + MOD e compare com o grau indicado.",
+  manipulation: "Exemplo: some 2D6 + SOR + MOD para obter uma dica ou segredo, conforme o grau bonificador pedido pelo Mestre.",
 };
 
 const VISIBLE_FIELDS = [
@@ -566,6 +600,7 @@ function normalizeRewards(rewards) {
 }
 
 const app = document.querySelector("#app");
+let fieldIdSequence = 0;
 const htmlEscape = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[char]));
@@ -633,6 +668,38 @@ function tooltipAttributes(text) {
   return `class="help-tooltip" data-tooltip="${escaped}" tabindex="0"`;
 }
 
+function helpIconButton(title, explanation, example = "", className = "help-icon") {
+  if (!explanation) return "";
+  return `<button type="button" class="${className}" data-help-open data-help-title="${htmlEscape(title)}" data-help-text="${htmlEscape(explanation)}" data-help-example="${htmlEscape(example)}" aria-label="Ajuda sobre ${htmlEscape(title)}" title="Abrir explicação e exemplo">?</button>`;
+}
+
+function fieldTitleMarkup(title, explanation = "", example = "", id = "") {
+  return `<div class="field-title-row"><label class="field-title${explanation ? " help-tooltip" : ""}" ${id ? `for="${id}"` : ""} ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : ""}>${htmlEscape(title)}</label>${explanation ? helpIconButton(title, explanation, example || helpExampleForTitle(title)) : ""}</div>`;
+}
+
+function helpExampleForTitle(title) {
+  const key = String(title).match(/\(([A-Z]{2,3})\)/)?.[1];
+  return FIELD_HELP_EXAMPLES[key] || "Exemplo: use esta informação junto da regra indicada pelo Mestre e compare o resultado com a Margem de Sucesso (MS).";
+}
+
+function openHelpDialog(button) {
+  let dialog = document.querySelector("#rule-help-dialog");
+  if (!dialog) {
+    dialog = document.createElement("dialog");
+    dialog.id = "rule-help-dialog";
+    dialog.className = "rule-help-dialog";
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    document.body.append(dialog);
+  }
+  const title = button.dataset.helpTitle || "Ajuda";
+  const explanation = button.dataset.helpText || "Consulte o Mestre para obter mais detalhes.";
+  const example = button.dataset.helpExample || "";
+  dialog.innerHTML = `<form method="dialog" class="help-dialog-close-row"><button class="help-dialog-close" aria-label="Fechar explicação">×</button></form><p class="section-kicker">GUIA RÁPIDO</p><h2>${htmlEscape(title)}</h2><p>${htmlEscape(explanation)}</p>${example ? `<section class="help-dialog-example"><strong>Exemplo</strong><p>${htmlEscape(example)}</p></section>` : ""}`;
+  if (!dialog.open) dialog.showModal();
+}
+
 function showInlineNotice(message) {
   runtime.notice = message;
   const existing = document.querySelector(".notice");
@@ -655,15 +722,15 @@ function renderMsPanel() {
     const count = Math.max(1, Math.min(3, Number(runtime.combatState.msCount) || values.length || 1));
     const rows = [0, 1, 2].map((index) => {
       const saved = values[index];
-      return `<div class="ms-draft-row" data-ms-row="${index}" ${index >= count ? "hidden" : ""}><strong>MS ${index + 1}</strong><label class="field"><span>Valor (digite ou role)</span><input type="number" data-ms-value="${index}" value="${htmlEscape(saved?.value ?? "")}" /></label><label class="field"><span>Dados para sortear</span><select data-ms-dice="${index}">${[1,2,3,4,5,6].map((dice) => `<option value="${dice}">${dice}D6</option>`).join("")}</select></label><button class="button secondary" type="button" data-roll-ms="${index}">Rolar MS ${index + 1}</button></div>`;
+      return `<div class="ms-draft-row" data-ms-row="${index}" ${index >= count ? "hidden" : ""}><strong>MS ${index + 1}</strong><div class="field">${fieldTitleMarkup("Valor", "Digite manualmente a Margem de Sucesso que os jogadores deverão alcançar, ou use o botão para sortear o valor.", "Exemplo: uma MS 12 exige resultado final 12 ou maior para sucesso.", `ms-value-${index}`)}<input type="number" id="ms-value-${index}" data-ms-value="${index}" value="${htmlEscape(saved?.value ?? "")}" /></div><div class="field">${fieldTitleMarkup("Dados para sortear", "Escolha quantos D6 serão somados para sortear esta Margem de Sucesso.", "Exemplo: 2D6 soma dois resultados de seis faces.", `ms-dice-${index}`)}<select id="ms-dice-${index}" data-ms-dice="${index}">${[1,2,3,4,5,6].map((dice) => `<option value="${dice}">${dice}D6</option>`).join("")}</select></div><button class="button secondary" type="button" data-roll-ms="${index}">Rolar MS ${index + 1}</button></div>`;
     }).join("");
-    return `<div class="ms-manager"><div class="section-heading"><div><span class="section-kicker">MESTRE</span><h3>Definir Margens de Sucesso</h3></div><label class="field ms-count-field"><span>Quantidade</span><select id="ms-count">${[1,2,3].map((amount) => `<option value="${amount}" ${amount === count ? "selected" : ""}>${amount} MS</option>`).join("")}</select></label></div><p class="subtle">Defina de 1 a 3 MS digitando um valor ou rolando dados. Os jogadores só poderão fazer testes depois que você salvar pelo menos uma MS.</p><div class="ms-draft-list">${rows}</div><div class="combat-controls"><button class="button primary" id="save-ms-values">Publicar MS para a mesa</button><button class="button secondary" id="clear-ms-values" ${values.length ? "" : "disabled"}>Limpar MS</button></div></div>`;
+    return `<div class="ms-manager"><div class="section-heading"><div><span class="section-kicker">MESTRE</span><div class="section-title-line"><h3>Definir Margens de Sucesso</h3>${helpIconButton("Margens de Sucesso", "Defina de 1 a 3 MS digitando um valor ou rolando dados. Os jogadores só poderão fazer testes depois que você publicar pelo menos uma MS.", "Exemplo: publique MS 12. Um resultado final 12 ou maior é sucesso; 11 ou menor é fracasso.")}</div></div><div class="field ms-count-field">${fieldTitleMarkup("Quantidade", "Escolha quantas Margens de Sucesso ficarão disponíveis aos jogadores.", "Exemplo: selecione 2 MS para publicar dois alvos diferentes.", "ms-count")}<select id="ms-count">${[1,2,3].map((amount) => `<option value="${amount}" ${amount === count ? "selected" : ""}>${amount} MS</option>`).join("")}</select></div></div><div class="ms-draft-list">${rows}</div><div class="combat-controls"><button class="button primary" id="save-ms-values">Publicar MS para a mesa</button><button class="button secondary" id="clear-ms-values" ${values.length ? "" : "disabled"}>Limpar MS</button></div></div>`;
   }
   if (!values.length) return `<div class="ms-locked"><strong>Aguardando o Mestre</strong><p>Os testes ficam liberados quando o Mestre publicar pelo menos uma Margem de Sucesso.</p></div>`;
   const activeIndex = Math.min(values.length - 1, Math.max(0, Number(runtime.targetMsIndex) || 0));
   runtime.targetMsIndex = activeIndex;
   runtime.target = String(values[activeIndex].value);
-  return `<div class="ms-player-picker"><label class="field"><span>Margem de Sucesso definida pelo Mestre</span><select id="target-ms">${values.map((entry, index) => `<option value="${index}" ${index === activeIndex ? "selected" : ""}>${htmlEscape(entry.label || `MS ${index + 1}`)} · ${htmlEscape(entry.value)}${entry.formula ? ` (${htmlEscape(entry.formula)})` : ""}</option>`).join("")}</select></label><p class="subtle">Seus testes serão comparados com a MS escolhida acima.</p></div>`;
+  return `<div class="ms-player-picker"><div class="field">${fieldTitleMarkup("Margem de Sucesso definida pelo Mestre", "Selecione qual das Margens de Sucesso publicadas pelo Mestre será comparada aos seus testes.", "Exemplo: escolha MS 12 se esta for a dificuldade definida para a ação.", "target-ms")}<select id="target-ms">${values.map((entry, index) => `<option value="${index}" ${index === activeIndex ? "selected" : ""}>${htmlEscape(entry.label || `MS ${index + 1}`)} · ${htmlEscape(entry.value)}${entry.formula ? ` (${htmlEscape(entry.formula)})` : ""}</option>`).join("")}</select></div></div>`;
 }
 
 function renderCustomRollPanel() {
@@ -675,7 +742,7 @@ function renderCustomRollPanel() {
   const action = config
     ? `<button type="button" class="button primary custom-roll-button" id="perform-custom-roll" ${runtime.inOwlbear && runtime.role !== "GM" && !getPublishedMs().length ? "disabled" : ""}>Rolar ${htmlEscape(config.name || "Rolamento Personalizado")} · ${htmlEscape(config.dice || 2)}D6 + ${htmlEscape(config.attribute || "VIG")} ${Number(config.modifier) >= 0 ? "+" : "−"} ${Math.abs(Number(config.modifier) || 0)}</button>`
     : "";
-  return `<section class="custom-roll-panel"><div class="section-heading"><div><span class="section-kicker">TESTE LIVRE</span><h3>Rolamento Personalizado</h3></div></div>${controls}${action}</section>`;
+  return `<section class="custom-roll-panel"><div class="section-heading"><div><span class="section-kicker">TESTE LIVRE</span><div class="section-title-line"><h3>Rolamento Personalizado</h3>${helpIconButton("Rolamento Personalizado", "O Mestre define o nome, a quantidade de D6, o atributo somado e o modificador para uma ação que não tenha um rolamento pronto.", "Exemplo: rastrear pegadas pode usar 2D6 + COG + MOD 1; o total é comparado com a MS selecionada.")}</div></div></div>${controls}${action}</section>`;
 }
 
 function getPublishedMs() {
@@ -1324,8 +1391,15 @@ function canManageOwnedRule(record = activeRecord()) {
 function inputField(label, name, value, options = {}) {
   const { type = "text", step, min, max, className = "", editGroup = "identity", disabled = false, tooltip = "" } = options;
   const numeric = type === "number" ? "inputmode=\"decimal\"" : "";
-  const tooltipAttrs = tooltip ? tooltipAttributes(tooltip).replace('class="help-tooltip" ', "") : "";
-  return `<label class="field ${className}${tooltip ? " help-tooltip" : ""}" ${tooltipAttrs}><span>${label}</span><input data-field="${name}" data-edit-group="${editGroup}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} ${disabled || !canEditField(editGroup) ? "disabled" : ""} /></label>`;
+  const id = `animadversio-field-${++fieldIdSequence}`;
+  const example = options.example || helpExampleForTitle(label);
+  return `<div class="field ${className}">${fieldTitleMarkup(label, tooltip, example, id)}<input id="${id}" data-field="${name}" data-edit-group="${editGroup}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} ${disabled || !canEditField(editGroup) ? "disabled" : ""} /></div>`;
+}
+
+function textareaField(label, name, value, options = {}) {
+  const { className = "", editGroup = "identity", disabled = false, tooltip = "", example = "", placeholder = "", rows = 6 } = options;
+  const id = `animadversio-field-${++fieldIdSequence}`;
+  return `<div class="field ${className}">${fieldTitleMarkup(label, tooltip, example, id)}<textarea id="${id}" data-field="${name}" data-edit-group="${editGroup}" rows="${rows}" ${disabled || !canEditField(editGroup) ? "disabled" : ""} placeholder="${htmlEscape(placeholder)}">${htmlEscape(value)}</textarea></div>`;
 }
 
 function playerOptions(record) {
@@ -1389,26 +1463,34 @@ function renderWeaponOptions(sheet, selectedIndex = 0) {
 
 function renderActionCostEditor(sheet, record) {
   const editable = canEditField("combat", record);
-  return `<div class="section-heading"><div><span class="section-kicker">CUSTO POR USO</span><h2>Custos das ações</h2></div></div>
-    <p class="subtle">O custo em recursos é pago sempre que a ação é tentada, mesmo quando falha. Cada uma também consome um espaço de ação no turno.</p>
+  const explanation = "Configure qual recurso cada ação consome e quanto será gasto. O custo é cobrado mesmo se a tentativa falhar; as ações também consomem espaço do turno.";
+  return `<div class="section-heading"><div><span class="section-kicker">CUSTO POR USO</span><div class="section-title-line"><h2>Custos das ações</h2>${helpIconButton("Custos das ações", explanation, "Exemplo: Ataque pode custar 2 EXE; se o teste falhar, os 2 EXE ainda são pagos.")}</div></div></div>
     <div class="form-grid action-cost-grid">${COMBAT_ACTION_COSTS.map(({ key, name }) => `<div class="action-cost-row"><strong>${name}</strong><label class="field"><span>Recurso</span><select data-action-cost="${key}" data-cost-field="resource" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([resource, label]) => `<option value="${resource}" ${sheet.actionCosts?.[key]?.resource === resource ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label><label class="field"><span>Quantidade</span><input type="number" min="0" data-action-cost="${key}" data-cost-field="amount" value="${htmlEscape(sheet.actionCosts?.[key]?.amount ?? "0")}" ${editable ? "" : "disabled"} /></label></div>`).join("")}</div>`;
 }
 
-function renderGradeBonusEditor(sheet, record, action, title, explanation, choices) {
+function renderGradeBonusEditor(sheet, record, action, title, sequence, explanation, choices) {
   const editable = canManageOwnedRule(record);
-  return `<section class="defense-bonus-editor"><div class="section-heading"><div><span class="section-kicker">ESCOLHA DO JOGADOR</span><h3>Bônus por Grau de ${htmlEscape(title)}</h3></div></div><p class="subtle">${htmlEscape(explanation)}</p><div class="form-grid defense-grade-grid">${[1, 2, 3].map((grade) => {
+  return `<section class="defense-bonus-editor grade-bonus-editor" data-grade-order="${sequence}"><div class="section-heading"><div><span class="section-kicker">AÇÃO ${sequence} DE 3</span><div class="section-title-line"><h3>Bônus por Grau de ${htmlEscape(title)}</h3>${helpIconButton(`Bônus por Grau de ${title}`, explanation, "Exemplo: um resultado 16 alcança o Grau 2; só o efeito configurado para o Grau 2 é aplicado.")}</div></div></div><div class="form-grid defense-grade-grid">${[1, 2, 3].map((grade) => {
     const key = `grade${grade}`;
     const threshold = [12, 15, 18][grade - 1];
-    return `<label class="field"><span>Grau ${grade} · resultado ≥ ${threshold}</span><select data-grade-bonus="${action}" data-grade="${key}" ${editable ? "" : "disabled"}>${choices.map(([value, label]) => `<option value="${value}" ${sheet.combat[`${action}Bonuses`]?.[key] === value ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label>`;
+    const gradeHelp = `Grau ${grade}: alcançado quando o resultado final é igual ou maior que ${threshold}. Só o maior Grau alcançado no teste é aplicado.`;
+    const gradeExample = `Exemplo: resultado ${threshold} alcança exatamente o Grau ${grade}.`;
+    return `<div class="field">${fieldTitleMarkup(`Grau ${grade} · resultado ≥ ${threshold}`, gradeHelp, gradeExample)}<select data-grade-bonus="${action}" data-grade="${key}" ${editable ? "" : "disabled"}>${choices.map(([value, label]) => `<option value="${value}" ${sheet.combat[`${action}Bonuses`]?.[key] === value ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></div>`;
   }).join("")}</div></section>`;
 }
 
 function renderGradeBonusEditors(sheet, record) {
   return [
-    renderGradeBonusEditor(sheet, record, "defense", "Autodefesa", "Escolha um efeito diferente para cada Grau; só o maior Grau alcançado no teste será aplicado.", [["ddc", "+1D6 no próximo teste de combate"], ["tdp", "+2D6 de TDP temporário contra o próximo dano"], ["extraAttack", "Ataque extra no próximo turno"], ["none", "Sem bônus automático"]]),
-    renderGradeBonusEditor(sheet, record, "attack", "Ataque", "Ao acertar, escolha o efeito de cada Grau: 12, 15 e 18. Só o maior Grau alcançado será aplicado.", [["skip", "Alvo perde o próximo turno"], ["tripleDamage", "Triplica o dano"], ["extraVital", "Ponto Vital extra (1D6) e outro SDL"], ["none", "Sem bônus automático"]]),
-    renderGradeBonusEditor(sheet, record, "help", "Ajuda", "Ao obter sucesso, escolha o efeito de cada Grau. Só o maior Grau alcançado será aplicado; bônus de aliado não se aplicam ao usar Apoio contra inimigo.", [["quickHeal", "Cura adicional de 1D6 VIT no aliado"], ["damageBonus", "+2D6 de dano no próximo ataque do aliado"], ["protectionBonus", "Reduz o próximo dano do aliado em 1D6"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "attack", "Ataque", 1, "Ao acertar, escolha o efeito de cada Grau: 12, 15 e 18. Só o maior Grau alcançado será aplicado.", [["skip", "Alvo perde o próximo turno"], ["tripleDamage", "Triplica o dano"], ["extraVital", "Ponto Vital extra (1D6) e outro SDL"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "defense", "Autodefesa", 2, "Escolha um efeito diferente para cada Grau; só o maior Grau alcançado no teste será aplicado.", [["ddc", "+1D6 no próximo teste de combate"], ["tdp", "+2D6 de TDP temporário contra o próximo dano"], ["extraAttack", "Ataque extra no próximo turno"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "help", "Ajuda", 3, "Ao obter sucesso, escolha o efeito de cada Grau. Só o maior Grau alcançado será aplicado; bônus de aliado não se aplicam ao usar Apoio contra inimigo.", [["quickHeal", "Cura adicional de 1D6 VIT no aliado"], ["damageBonus", "+2D6 de dano no próximo ataque do aliado"], ["protectionBonus", "Reduz o próximo dano do aliado em 1D6"], ["none", "Sem bônus automático"]]),
   ].join("");
+}
+
+function renderEnemyCombatEditor(sheet, record) {
+  const ndExample = "Exemplo: ao definir ND 3, a HDC calculada será 9. Sem uma MS fixa, a MS será 1D6 + 9.";
+  const msExample = "Exemplo: com MS fixa 12, um ataque do jogador precisa totalizar 12 ou mais para ter sucesso.";
+  return `<div class="enemy-combat-editor"><div class="form-grid enemy-combat-grid">${inputField("Nível de Dificuldade (ND)", "combat.nd", sheet.combat.nd, { type: "number", min: 0, step: 1, editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND, example: ndExample })}<div class="derived-combat-stat">${fieldTitleMarkup("HDC calculada · ND × 3", COMBAT_EXPLANATIONS.HDC, "Exemplo: ND 3 × 3 resulta em HDC 9.")}<strong>${htmlEscape(sheet.combat.hdc || "—")}</strong></div>${inputField("Margem de Sucesso fixa (MS)", "combat.ms", sheet.combat.ms, { type: "number", min: 0, step: 1, editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.MS, example: msExample })}</div></div>`;
 }
 
 function renderWeaponEditor(sheet, record) {
@@ -1460,13 +1542,13 @@ function renderInventoryEditor(sheet, record) {
 
 function renderRewardsEditor(sheet, record) {
   const editable = canEditField("rewards", record);
-  return `<p class="subtle">Cadastre seis recompensas possíveis. Ao derrotar este inimigo, o sistema rola 1D6 e acrescenta o item sorteado ao inventário de quem o derrotou.</p><div class="entry-editor-list rewards-editor-list">${normalizeRewards(sheet.rewards).map((reward, index) => `<article class="sheet-entry-editor reward-entry-editor"><div class="section-kicker">RESULTADO ${index + 1} NO D6</div><label class="field"><span>Nome da recompensa</span><input data-reward-field="name" data-reward-index="${index}" value="${htmlEscape(reward.name)}" ${editable ? "" : "disabled"} placeholder="Ex.: Analgésico" /></label><label class="field narrative-field"><span>Descrição ou efeito</span><textarea data-reward-field="description" data-reward-index="${index}" ${editable ? "" : "disabled"} placeholder="Detalhes do item ou efeito temporário.">${htmlEscape(reward.description)}</textarea></label></article>`).join("")}</div>`;
+  return `<div class="entry-editor-list rewards-editor-list">${normalizeRewards(sheet.rewards).map((reward, index) => `<article class="sheet-entry-editor reward-entry-editor"><div class="section-kicker">RESULTADO ${index + 1} NO D6</div><label class="field"><span>Nome da recompensa</span><input data-reward-field="name" data-reward-index="${index}" value="${htmlEscape(reward.name)}" ${editable ? "" : "disabled"} placeholder="Ex.: Analgésico" /></label><label class="field narrative-field"><span>Descrição ou efeito</span><textarea data-reward-field="description" data-reward-index="${index}" ${editable ? "" : "disabled"} placeholder="Detalhes do item ou efeito temporário.">${htmlEscape(reward.description)}</textarea></label></article>`).join("")}</div>`;
 }
 
 function renderSpellEditor(sheet, record) {
   const editable = canEditField("spells", record);
   if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
-  return `<p class="subtle">Cada ficha pode ter até três feitiços: um Básico, um Forte e um Épico. ${sheet.spells.length}/3 cadastrados.</p><div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
+  return `<div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
     <div class="entry-editor-grid spell-entry-heading">
       <label class="field"><span>Nome do feitiço</span><input data-spell-field="name" data-spell-index="${index}" value="${htmlEscape(spell.name)}" ${editable ? "" : "disabled"} /></label>
       <label class="field"><span>Categoria</span><select data-spell-field="category" data-spell-index="${index}" ${editable ? "" : "disabled"}>${SPELL_CATEGORIES.map((category) => {
@@ -1550,12 +1632,12 @@ function getCardStats(sheet, visibleOnly = false) {
   const show = (key) => !visibleOnly || visible.has(key);
   const sections = [];
   if (sheet.actorType !== "enemy" && show("attributes")) {
-    const content = `<div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div>`;
+    const content = `<div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("attributes", "Atributos", content));
   }
   const resourceSections = RESOURCES.filter(([key]) => key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
-    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
+    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div><span ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("resources", "Recursos", content));
   }
   if (show("conditions") && sheet.conditions?.length) {
@@ -1715,7 +1797,7 @@ function render() {
            : selectedAction === "spell"
              ? `<label class="field"><span>Feitiço</span><select id="combat-spell">${(combatActor?.sheet.spells || []).length ? combatActor.sheet.spells.map((spell, index) => `<option value="${index}" ${String(index) === String(runtime.combatSpellIndex) ? "selected" : ""}>${htmlEscape(spell.name || `Feitiço ${index + 1}`)} · ${htmlEscape(spell.category)} · 2 ações</option>`).join("") : "<option value=\"\">Nenhum feitiço cadastrado</option>"}</select></label>`
              : selectedAction === "union" || selectedAction === "critical"
-               ? `<div class="collective-participants"><strong>Participantes (mínimo 2)</strong><p class="subtle">Cada participante paga ${selectedAction === "union" ? "3" : "4"} MOB e perde o turno, mesmo em caso de fracasso. Só é permitida uma ação coletiva por rodada.</p>${availableCollectiveParticipants.map((entry) => `<label class="check-line"><input type="checkbox" data-collective-participant="${htmlEscape(entry.item.id)}" ${runtime.combatParticipantIds.includes(entry.item.id) ? "checked" : ""} /><span>${htmlEscape(actorName(entry))}</span></label>`).join("")}</div>`
+               ? `<div class="collective-participants"><div class="section-title-line"><strong>Participantes (mínimo 2)</strong>${helpIconButton("Ação coletiva", `Ação coletiva que consome três ações. Cada participante paga ${selectedAction === "union" ? "3" : "4"} MOB e perde o turno, mesmo se falhar. Só é permitida uma ação coletiva por rodada.`, "Exemplo: em União, dois participantes pagam 3 MOB cada e ambos perdem o turno.")}</div>${availableCollectiveParticipants.map((entry) => `<label class="check-line"><input type="checkbox" data-collective-participant="${htmlEscape(entry.item.id)}" ${runtime.combatParticipantIds.includes(entry.item.id) ? "checked" : ""} /><span>${htmlEscape(actorName(entry))}</span></label>`).join("")}</div>`
                : "";
   const targets = combatants.filter((entry) => entry.item.id !== runtime.combatActorId);
   if (!targets.some((entry) => entry.item.id === runtime.combatTargetId)) runtime.combatTargetId = targets[0]?.item.id || "";
@@ -1723,6 +1805,11 @@ function render() {
     ? `${runtime.role === "GM" ? "Mestre" : "Jogador"} · ${htmlEscape(runtime.playerName)}`
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
   const resourceFields = RESOURCES.filter(([key]) => key !== "PDM" && (!isEnemy || key === "VIT"));
+  const highlightFields = isEnemy
+    ? `${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`
+    : `${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN })}${inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`;
+  const highlightSection = `<div class="sheet-section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><div class="section-title-line"><h2>Destaques da ficha</h2>${helpIconButton("Destaques da ficha", "Use estes campos para consultar e ajustar rapidamente os valores mais acessados durante o jogo. Os valores máximos derivados continuam limitados pelos atributos.", "Exemplo: altere VIT após receber dano; o máximo permitido segue o VIG da ficha.")}</div></div></div><div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${highlightFields}</div>`;
+  const enemyCombatProfile = isEnemy ? renderEnemyCombatEditor(runtime.sheet, record) : "";
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
     if (isEnemy && ["SAN", "PDM", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
@@ -1738,7 +1825,7 @@ function render() {
         : `<p class="readonly-note">O Mestre ainda não liberou campos desta ficha para edição.</p>`
     : "";
   const permissionPanel = runtime.inOwlbear && runtime.role === "GM"
-    ? `<div class="permission-panel"><div class="section-heading"><div><span class="section-kicker">CONTROLE DO MESTRE</span><h2>Permissões dos jogadores</h2></div></div><p class="subtle">Marque quais partes o jogador vinculado a esta ficha pode alterar.</p><div class="visibility-grid">${EDIT_GROUPS.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-player-edit="${key}" ${runtime.settings.playerEditableFields.includes(key) ? "checked" : ""} /><span>${label}</span></label>`).join("")}</div></div>`
+    ? `<div class="permission-panel"><div class="section-heading"><div><span class="section-kicker">CONTROLE DO MESTRE</span><div class="section-title-line"><h2>Permissões dos jogadores</h2>${helpIconButton("Permissões dos jogadores", "Escolha quais grupos de campos o jogador vinculado poderá alterar. Essas permissões controlam edição; a visibilidade da Carta é configurada separadamente.", "Exemplo: libere Recursos para que o jogador atualize VIT e SAN, mantendo Dados de combate apenas para o Mestre.")}</div></div></div><div class="visibility-grid">${EDIT_GROUPS.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-player-edit="${key}" ${runtime.settings.playerEditableFields.includes(key) ? "checked" : ""} /><span>${label}</span></label>`).join("")}</div></div>`
     : "";
 
   app.innerHTML = `
@@ -1748,7 +1835,7 @@ function render() {
       ${renderQuickSearch(runtime.sheet, record, selected, false)}
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet" data-type-selected="${actorType ? "true" : "false"}">
-        <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label><p class="subtle">Escolha o tipo antes de criar ou vincular a ficha ao token.</p></div>
+        <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><div class="field">${fieldTitleMarkup("Tipo de ficha", "Escolha se o token representa Personagem, NPC ou Inimigo. Essa seleção define os campos, permissões e opções disponíveis na ficha.", "Exemplo: escolha Inimigo para liberar ND, MS, ataques e recompensas.", "actor-type")}<select id="actor-type" data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></div></div>
         <div class="link-row"><div><span class="section-kicker">TOKEN SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${canLinkSelected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${!actorType ? `<div class="empty-state"><span>Escolha primeiro o tipo de ficha</span><p>Depois de escolher, os campos da ficha e o vínculo com o token ficam disponíveis.</p></div>` : ""}
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
@@ -1756,83 +1843,79 @@ function render() {
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "enemy-attacks" ? "active" : ""}" data-sheet-tab="enemy-attacks">Ataques</button><button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
         ${localPanelControls("sheet-data")}
-        <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
-         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN }) : ""}${isEnemy ? `<div class="derived-combat-stat help-tooltip" data-tooltip="${htmlEscape(COMBAT_EXPLANATIONS.HDC)}" tabindex="0"><span>Habilidade de Combate (HDC)</span><strong>${htmlEscape(runtime.sheet.combat.hdc || "—")}</strong></div>${inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}${inputField("Margem de Sucesso (MS)", "combat.ms", runtime.sheet.combat.ms, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}` : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
-        <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
-         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}</div>
-        <div class="portrait-editor"><img class="portrait-preview" src="${htmlEscape(runtime.sheet.portrait || selected?.image?.url || "./Animadversio.webp")}" alt="Prévia do retrato" /><div class="portrait-editor-fields"><label class="field"><span>Imagem do cabeçalho</span><input id="portrait-upload" type="file" accept="image/*" ${canEditField("identity", record) ? "" : "disabled"} /></label><div class="inline-actions"><button class="button secondary" id="use-token-image" ${selected?.image?.url && canEditField("identity", record) ? "" : "disabled"}>Usar imagem do token</button><button class="text-button" id="clear-portrait" ${canEditField("identity", record) ? "" : "disabled"}>Remover imagem</button></div><p class="subtle">Você pode enviar uma imagem ou usar a imagem deste token.</p></div></div>
-        <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        ${isEnemy ? `<p class="subtle">HDC do inimigo = ND × 3. Se a MS estiver preenchida, ela será usada como consta na carta; caso contrário, o sistema calcula 1D6 + HDC.</p>` : ""}
+        <div class="sheet-section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><div class="section-title-line"><h2>Identificação</h2>${helpIconButton("Identificação", "Registre o nome, jogador responsável, Arquétipo e Raça desta ficha. O nome do personagem aparece no token e na carta.", "Exemplo: nome Durin – Arthur; jogador SrBubolisco; Arquétipo Guardião; Raça Cerreno.")}</div></div><span class="tiny-note">Salvamento automático</span></div>
+         <div class="form-grid identity-grid">
+          ${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity", tooltip: "Nome usado para identificar a personagem, NPC ou inimigo nos painéis, na carta e na cena.", example: "Exemplo: Durin – Arthur é o nome exibido junto ao jogador responsável." })}
+          ${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity", tooltip: "Nome de quem controla esta ficha. Para atribuir permissões, o Mestre também vincula a ficha a um jogador.", example: "Exemplo: SrBubolisco controla a ficha de Durin – Arthur." }) : ""}
+          ${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity", tooltip: "Arquétipo ou papel do personagem; aparece na identificação da carta.", example: "Exemplo: Guardião, Elementarista ou outro Arquétipo da campanha." })}
+          ${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity", tooltip: "Raça da ficha. Pode influenciar recursos e características conforme as regras da campanha.", example: "Exemplo: a raça pode determinar o valor inicial de ENE e outros traços." })}
+        </div>
+        <div class="portrait-editor"><img class="portrait-preview" src="${htmlEscape(runtime.sheet.portrait || selected?.image?.url || "./Animadversio.webp")}" alt="Prévia do retrato" /><div class="portrait-editor-fields"><div class="field">${fieldTitleMarkup("Imagem do cabeçalho", "Envie uma imagem para o retrato ou reutilize a imagem do token selecionado.", "Exemplo: escolha uma imagem JPG, PNG ou WebP, ou use a imagem do token.", "portrait-upload")}<input id="portrait-upload" type="file" accept="image/*" ${canEditField("identity", record) ? "" : "disabled"} /></div><div class="inline-actions"><button class="button secondary" id="use-token-image" ${selected?.image?.url && canEditField("identity", record) ? "" : "disabled"}>Usar imagem do token</button><button class="text-button" id="clear-portrait" ${canEditField("identity", record) ? "" : "disabled"}>Remover imagem</button></div></div></div>
+        ${highlightSection}
+        ${isEnemy ? `<div class="sheet-section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><div class="section-title-line"><h2>Dados de combate</h2>${helpIconButton("Dados de combate do inimigo", COMBAT_EXPLANATIONS.ND, "Exemplo: ND 3 calcula HDC 9; deixe MS vazia para usar 1D6 + 9 ou digite uma MS fixa.")}</div></div></div>${enemyCombatProfile}` : `<div class="sheet-section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><div class="section-title-line"><h2>Dados de combate</h2>${helpIconButton("Dados de combate", "Configure custos por ação e escolha o efeito aplicado quando os testes atingirem os Graus 1, 2 e 3.", "Exemplo: resultado 16 alcança o Grau 2; o efeito escolhido para esse Grau é aplicado.")}</div></div></div>`}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
         ${!isEnemy ? renderGradeBonusEditors(runtime.sheet, record) : ""}
-        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", min: 0, max: 6, step: 1, editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
-        <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
+        ${!isEnemy ? `<div class="sheet-section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><div class="section-title-line"><h2>Atributos</h2>${helpIconButton("Atributos", "Os seis atributos representam capacidades físicas, mentais, sociais e a influência do acaso. Cada teste indica qual atributo somar aos dados.", "Exemplo: Autodefesa soma DES; Percepção soma COG; Ataque soma VIG.")}</div></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", min: 0, max: 6, step: 1, editGroup: "attributes", tooltip: ATTRIBUTE_EXPLANATIONS[key] })).join("")}</div><div class="sheet-section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><div class="section-title-line"><h2>Mania, fobia e trauma</h2>${helpIconButton("Traços psicológicos", "Registre as manias, fobias e traumas relevantes para as regras e a narrativa do personagem.", "Exemplo: anote uma fobia de espaços fechados para o Mestre considerar em cenas relacionadas.")}</div></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity", tooltip: "Mania que pode ser usada pelo Mestre em situações relevantes da narrativa." })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity", tooltip: "Medo ou fobia que pode influenciar cenas e testes conforme a decisão do Mestre." })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity", tooltip: "Trauma importante para a história ou para regras futuras da campanha." })}</div>` : ""}
+        <div class="sheet-section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><div class="section-title-line"><h2>Recursos</h2>${helpIconButton("Recursos", "VIT, SAN, MOB, EXE, HAB e FOR têm máximos definidos por atributos. ENE e MAL dependem da Raça e de itens; TDP e PDM seguem as regras da mesa.", "Exemplo: VIG 4 define VIT máxima 15; DES 5 define MOB máxima 12.")}</div></div></div>
         <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", min: 0, max: derivedResourceCap(key, runtime.sheet.attributes) ?? undefined, step: 1, editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
-        <div class="section-heading"><div><span class="section-kicker">ESTADO</span><h2>Condições</h2></div></div>
+        <div class="sheet-section-heading"><div><span class="section-kicker">ESTADO</span><div class="section-title-line"><h2>Condições</h2>${helpIconButton("Condições", "Marque as condições ativas para aplicar as penalidades correspondentes. Ao desmarcar, o sistema restaura os pontos que a própria condição reduziu.", "Exemplo: Assustado(a) reduz 3 SAN enquanto estiver marcado; ao tratar e desmarcar, os 3 pontos são devolvidos dentro do limite.")}</div></div></div>
         <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip condition-tooltip" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition])}" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition]}`)}"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
-        ${!isEnemy && runtime.sheet.conditions.includes("Morto(a)") ? `<div class="survival-panel"><div><span class="section-kicker">SOBREVIDA</span><strong>${runtime.sheet.survival.failures}/3 fracassos · ${runtime.sheet.survival.attempts}/3 tentativas</strong><p class="subtle">Faça uma tentativa por vez: role 1D6. Resultado 3 ou maior é sucesso; três fracassos causam morte.</p></div><button class="button primary" id="roll-survival" ${canManageOwnedRule(record) && !runtime.sheet.survival.finished && runtime.sheet.survival.attempts < 3 ? "" : "disabled"}>${runtime.sheet.survival.finished ? (runtime.sheet.survival.failures >= 3 ? "Sobrevida encerrada" : "Sobreviveu") : `Tentar Sobrevida (${3 - runtime.sheet.survival.attempts} restante${runtime.sheet.survival.attempts === 2 ? "" : "s"})`}</button></div>` : ""}
-        <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
+        ${!isEnemy && runtime.sheet.conditions.includes("Morto(a)") ? `<div class="survival-panel"><div><div class="section-title-line"><span class="section-kicker">SOBREVIDA</span>${helpIconButton("Sobrevida", "A ficha concede até três tentativas de Sobrevida. Em cada tentativa role 1D6: resultado 3 ou maior é sucesso. Se as três tentativas fracassarem, o personagem morre.", "Exemplo: resultados 2, 5, 1 são dois fracassos e um sucesso; o personagem sobrevive.")}</div><strong>${runtime.sheet.survival.failures}/3 fracassos · ${runtime.sheet.survival.attempts}/3 tentativas</strong></div><button class="button primary" id="roll-survival" ${canManageOwnedRule(record) && !runtime.sheet.survival.finished && runtime.sheet.survival.attempts < 3 ? "" : "disabled"}>${runtime.sheet.survival.finished ? (runtime.sheet.survival.failures >= 3 ? "Sobrevida encerrada" : "Sobreviveu") : `Tentar Sobrevida (${3 - runtime.sheet.survival.attempts} restante${runtime.sheet.survival.attempts === 2 ? "" : "s"})`}</button></div>` : ""}
+        <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><div class="section-title-line"><h2>O que o Mestre mostra</h2>${helpIconButton("Visibilidade da carta", "Marque os dados e seções que o Mestre pode exibir na carta compartilhada. Preferências locais de ocultação continuam visíveis somente para quem as escolheu.", "Exemplo: desmarque Atributos para retirar esses valores da carta pública.")}</div></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
         <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
         ${permissionPanel}
         <div class="bottom-pad"></div>
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "inventory" ? "active" : ""} ${localSectionIsCollapsed("inventory") ? "local-collapsed" : ""}" data-sheet-panel="inventory" ${localSectionAttributes("inventory")}>
           ${localPanelControls("inventory")}
-          <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"}>Adicionar item</button></div>
-          <p class="subtle">Organize cada item por nome, quantidade, peso/custo de MOB e descrição opcional.</p>
+          <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><div class="section-title-line"><h2>Inventário</h2>${helpIconButton("Inventário", "Cada item tem nome, quantidade, peso ou custo de MOB e descrição opcional. Os dados também aparecem na carta quando o Mestre libera a seção.", "Exemplo: Kit Médico · quantidade 1 · custo de MOB 0 · descrição: 2 usos.")}</div></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"}>Adicionar item</button></div>
           ${renderInventoryEditor(runtime.sheet, record)}
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "background" ? "active" : ""} ${localSectionIsCollapsed("background") ? "local-collapsed" : ""}" data-sheet-panel="background" ${localSectionAttributes("background")}>
           ${localPanelControls("background")}
-          <div class="section-heading"><div><span class="section-kicker">HISTÓRIA</span><h2>Antecedentes</h2></div><span class="tiny-note">Salvamento automático</span></div>
-          <label class="field narrative-field"><span>História e antecedentes do personagem</span><textarea data-field="background" data-edit-group="background" ${canEditField("background", record) ? "" : "disabled"} placeholder="Registre a história, relações e acontecimentos importantes do personagem.">${htmlEscape(runtime.sheet.background)}</textarea></label>
+          <div class="section-heading"><div><span class="section-kicker">HISTÓRIA</span><div class="section-title-line"><h2>Antecedentes</h2>${helpIconButton("Antecedentes", "Registre a história, relações e acontecimentos importantes do personagem.", "Exemplo: anote quem ensinou o personagem a lutar e por que ele deixou sua cidade.")}</div></div><span class="tiny-note">Salvamento automático</span></div>
+        ${textareaField("História e antecedentes do personagem", "background", runtime.sheet.background, { className: "narrative-field", editGroup: "background", tooltip: "Registre a história, relações e acontecimentos importantes para compreender as motivações do personagem.", example: "Exemplo: anote quem ensinou o personagem a lutar e por que ele deixou sua cidade.", placeholder: "Registre a história, relações e acontecimentos importantes do personagem." })}
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "description" ? "active" : ""} ${localSectionIsCollapsed("description") ? "local-collapsed" : ""}" data-sheet-panel="description" ${localSectionAttributes("description")}>
           ${localPanelControls("description")}
-          <div class="section-heading"><div><span class="section-kicker">APARÊNCIA E PERSONALIDADE</span><h2>Descrição</h2></div><span class="tiny-note">Salvamento automático</span></div>
-          <label class="field narrative-field"><span>Descrição do personagem</span><textarea data-field="description" data-edit-group="description" ${canEditField("description", record) ? "" : "disabled"} placeholder="Descreva a aparência, a personalidade ou outras características.">${htmlEscape(runtime.sheet.description)}</textarea></label>
+          <div class="section-heading"><div><span class="section-kicker">APARÊNCIA E PERSONALIDADE</span><div class="section-title-line"><h2>Descrição</h2>${helpIconButton("Descrição", "Use este campo para registrar aparência, personalidade e outras características úteis para a mesa.", "Exemplo: descreva a aparência, a voz e um hábito marcante do personagem.")}</div></div><span class="tiny-note">Salvamento automático</span></div>
+          ${textareaField("Descrição do personagem", "description", runtime.sheet.description, { className: "narrative-field", editGroup: "description", tooltip: "Descreva a aparência, personalidade e características que ajudam os outros jogadores a imaginar o personagem.", example: "Exemplo: descreva roupas, voz e um hábito marcante.", placeholder: "Descreva a aparência, a personalidade ou outras características." })}
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "spells" ? "active" : ""} ${localSectionIsCollapsed("spells") ? "local-collapsed" : ""}" data-sheet-panel="spells" ${localSectionAttributes("spells")}>
           ${localPanelControls("spells")}
-          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><h2>Feitiços</h2></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar feitiço (${runtime.sheet.spells.length}/3)</button></div>
-          <p class="subtle">Cadastre nome, categoria, nível, custos e os detalhes de cada feitiço. O Mestre decide quais aparecem na carta.</p>
+          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><div class="section-title-line"><h2>Feitiços</h2>${helpIconButton("Feitiços", "Cadastre até três Feitiços: um Básico, um Forte e um Épico. Informe nível, custos, descrição e efeito; o Mestre escolhe o que aparece na carta.", "Exemplo: um Feitiço Básico custa os recursos indicados, usa o nível da ficha e descreve seu efeito no combate ou na narrativa.")}</div></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar feitiço (${runtime.sheet.spells.length}/3)</button></div>
           ${renderSpellEditor(runtime.sheet, record)}
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "abilities" ? "active" : ""} ${localSectionIsCollapsed("abilities") ? "local-collapsed" : ""}" data-sheet-panel="abilities" ${localSectionAttributes("abilities")}>
           ${localPanelControls("abilities")}
-          <div class="section-heading"><div><span class="section-kicker">TÉCNICAS E TALENTOS</span><h2>Habilidades</h2></div><button class="button secondary" id="add-ability" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar habilidade</button></div>
-          <p class="subtle">Registre habilidades passivas ou ativas, o valor de HAB, o teste necessário e o efeito. Configure o atributo, o recurso pago e, se quiser, um efeito automático de dano, cura, proteção, redução de ND/TDP ou perda de turno. O Mestre escolhe quais aparecem na carta.</p>
+          <div class="section-heading"><div><span class="section-kicker">TÉCNICAS E TALENTOS</span><div class="section-title-line"><h2>Habilidades</h2>${helpIconButton("Habilidades", "Registre habilidades passivas ou ativas, o valor de HAB, teste, atributo, recurso pago e efeito. Efeitos automáticos opcionais podem causar dano, curar, proteger, reduzir ND/TDP ou retirar turno.", "Exemplo: uma habilidade ativa pode exigir teste de HAB, custar 2 EXE e curar 1D6 VIT se for bem-sucedida.")}</div></div><button class="button secondary" id="add-ability" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar habilidade</button></div>
           ${renderAbilityEditor(runtime.sheet, record)}
         </div>
         ${!isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "weapons" ? "active" : ""} ${localSectionIsCollapsed("weapons") ? "local-collapsed" : ""}" data-sheet-panel="weapons" ${localSectionAttributes("weapons")}>
           ${localPanelControls("weapons")}
-          <div class="section-heading"><div><span class="section-kicker">EQUIPAMENTO DE COMBATE</span><h2>Armamentos</h2></div><button class="button secondary" id="add-weapon" ${runtime.sheet.weapons.length >= 2 || !canEditField("equipment", record) ? "disabled" : ""}>Adicionar armamento</button></div>
-          <p class="subtle">Cadastre até dois armamentos, com nome, dano, raridade e regras especiais. Os dados aparecem na carta se o Mestre liberar essa seção.</p>
+          <div class="section-heading"><div><span class="section-kicker">EQUIPAMENTO DE COMBATE</span><div class="section-title-line"><h2>Armamentos</h2>${helpIconButton("Armamentos", "Cadastre até dois armamentos com nome, dano, raridade e regras especiais. Os dados aparecem na carta quando o Mestre libera a seção.", "Exemplo: Espada · dano 1D6+2 · raridade comum · regra especial: +1 no teste de Ataque.")}</div></div><button class="button secondary" id="add-weapon" ${runtime.sheet.weapons.length >= 2 || !canEditField("equipment", record) ? "disabled" : ""}>Adicionar armamento</button></div>
           ${renderWeaponEditor(runtime.sheet, record)}
         </div>` : ""}
         ${isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "enemy-attacks" ? "active" : ""} ${localSectionIsCollapsed("enemy-attacks") ? "local-collapsed" : ""}" data-sheet-panel="enemy-attacks" ${localSectionAttributes("enemy-attacks")}>
           ${localPanelControls("enemy-attacks")}
-          <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Ataques do inimigo</h2></div><button class="button secondary" id="add-enemy-attack" ${canEditField("equipment", record) ? "" : "disabled"}>Adicionar ataque</button></div>
-          <p class="subtle">Cadastre cada ataque separadamente. O dano considera a proteção do alvo; a perda de SAN é aplicada quando o ataque acerta.</p>
+          <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><div class="section-title-line"><h2>Ataques do inimigo</h2>${helpIconButton("Ataques do inimigo", "Cadastre cada ataque separadamente. O dano considera o SDL e a TDP do alvo; a perda de SAN configurada só é aplicada quando o ataque acerta.", "Exemplo: Mordida · dano 1D6+3 · perda 3 SAN · descrição: perfura e arrasta a vítima.")}</div></div><button class="button secondary" id="add-enemy-attack" ${canEditField("equipment", record) ? "" : "disabled"}>Adicionar ataque</button></div>
           ${renderEnemyAttackEditor(runtime.sheet, record)}
         </div>` : ""}
         ${isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "rewards" ? "active" : ""} ${localSectionIsCollapsed("rewards") ? "local-collapsed" : ""}" data-sheet-panel="rewards" ${localSectionAttributes("rewards")}>
           ${localPanelControls("rewards")}
-          <div class="section-heading"><div><span class="section-kicker">ESPÓLIOS</span><h2>Recompensas</h2></div></div>
+          <div class="section-heading"><div><span class="section-kicker">ESPÓLIOS</span><div class="section-title-line"><h2>Recompensas</h2>${helpIconButton("Recompensas", "Cadastre seis resultados de Drop. Quando o inimigo for derrotado, o sistema rola 1D6 e adiciona o item correspondente ao inventário de quem deu o golpe final.", "Exemplo: resultado 3 no 1D6 entrega o item cadastrado no espaço 3 da tabela.")}</div></div></div>
           ${renderRewardsEditor(runtime.sheet, record)}
         </div>` : ""}
       </section>
       <section class="tab-panel local-sheet-section ${runtime.openTab === "inventory" ? "active" : ""} ${localSectionIsCollapsed("inventory") ? "local-collapsed" : ""}" data-panel="inventory" data-type-selected="${actorType ? "true" : "false"}" ${localSectionAttributes("inventory")}>
         ${localPanelControls("inventory")}
-        <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"} ${actorType ? "" : "hidden"}>Adicionar item</button></div>
-        <p class="subtle">Organize os itens deste token. A quantidade, o peso/custo de MOB e a descrição também aparecem na carta quando o Mestre libera o Inventário.</p>
+        <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><div class="section-title-line"><h2>Inventário</h2>${helpIconButton("Inventário", "Cada item tem nome, quantidade, peso ou custo de MOB e descrição opcional. Os dados também aparecem na carta quando o Mestre libera a seção.", "Exemplo: Kit Médico · quantidade 1 · custo de MOB 0 · descrição: 2 usos.")}</div></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"} ${actorType ? "" : "hidden"}>Adicionar item</button></div>
         ${actorType ? renderInventoryEditor(runtime.sheet, record) : `<div class="empty-state"><span>Escolha o tipo da ficha</span><p>Abra a aba Ficha e selecione Personagem, NPC ou Inimigo para começar.</p></div>`}
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
         ${renderMsPanel()}
-        <p class="subtle">Cada ação usa 2D6 + atributo + MOD. Passe o cursor sobre uma ação para consultar a regra. O botão MOD abre o modificador daquela ação.</p>
-        <div class="roll-grid">${ACTIONS.map((action, index) => `<div class="roll-action-card"><button class="roll-button" data-roll="${index}" data-tooltip="${htmlEscape(ACTION_EXPLANATIONS[action.key])}" aria-label="${htmlEscape(`${action.name}. ${ACTION_EXPLANATIONS[action.key]}`)}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button><button class="roll-mod-toggle" type="button" data-mod-toggle="${action.key}" aria-expanded="false" title="Abrir modificador de ${action.name}">MOD</button><div class="roll-mod-editor" data-mod-editor="${action.key}" hidden>${inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })}</div></div>`).join("")}</div>
+        <div class="roll-grid">${ACTIONS.map((action, index) => `<div class="roll-action-card"><button class="roll-button" data-roll="${index}" aria-label="${htmlEscape(`${action.name}. ${ACTION_EXPLANATIONS[action.key]}`)}"><span class="roll-icon">2D6</span><span><strong class="help-tooltip" data-tooltip="${htmlEscape(ACTION_EXPLANATIONS[action.key])}" tabindex="0">${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>${helpIconButton(action.name, ACTION_EXPLANATIONS[action.key], ACTION_HELP_EXAMPLES[action.key], "help-icon roll-help-icon")}<button class="roll-mod-toggle" type="button" data-mod-toggle="${action.key}" aria-expanded="false" title="Abrir modificador de ${action.name}">MOD</button><div class="roll-mod-editor" data-mod-editor="${action.key}" hidden>${inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })}</div></div>`).join("")}</div>
         ${renderCustomRollPanel()}
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar recentes</button></div>
         <p class="subtle">A lista recomeça após 20 rolagens. Todas continuam disponíveis no Histórico.</p>
@@ -1862,7 +1945,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.11</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.14</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -1953,6 +2036,11 @@ async function portraitDataUrl(file) {
 }
 
 function bindEvents() {
+  document.querySelectorAll("[data-help-open]").forEach((button) => button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openHelpDialog(button);
+  }));
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => {
     runtime.openTab = button.dataset.tab;
     document.querySelectorAll("[data-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
