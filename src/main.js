@@ -292,6 +292,8 @@ let runtime = {
   conditionIconSyncRequested: false,
   combatLinkSyncBusy: false,
   combatLinkSyncRequested: false,
+  combatLinkSyncTimer: 0,
+  combatLinkPendingItems: null,
 };
 
 function normalizeInventoryItems(inventory) {
@@ -900,14 +902,32 @@ function combatLinkEndpoints(start, end, part = "shaft") {
   return { start: end, end: point };
 }
 
-async function syncCombatLinks(_items) {
+function scheduleCombatLinkSync(items) {
   if (runtime.role !== "GM" || !runtime.inOwlbear) return;
-  if (runtime.combatLinkSyncBusy) { runtime.combatLinkSyncRequested = true; return; }
+  runtime.combatLinkPendingItems = items;
+  if (runtime.combatLinkSyncTimer) window.clearTimeout(runtime.combatLinkSyncTimer);
+  runtime.combatLinkSyncTimer = window.setTimeout(() => {
+    runtime.combatLinkSyncTimer = 0;
+    const latestItems = runtime.combatLinkPendingItems;
+    runtime.combatLinkPendingItems = null;
+    void syncCombatLinks(latestItems);
+  }, 120);
+}
+
+async function syncCombatLinks(items = null) {
+  if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+  if (runtime.combatLinkSyncBusy) {
+    runtime.combatLinkSyncRequested = true;
+    if (Array.isArray(items)) runtime.combatLinkPendingItems = items;
+    return;
+  }
   runtime.combatLinkSyncBusy = true;
+  let sceneItems = items;
   try {
     do {
       runtime.combatLinkSyncRequested = false;
-      const sceneItems = await OBR.scene.items.getItems();
+      sceneItems = runtime.combatLinkPendingItems || sceneItems || await OBR.scene.items.getItems();
+      runtime.combatLinkPendingItems = null;
       const byId = new Map(sceneItems.map((item) => [item.id, item]));
       const links = sceneItems.filter((item) => item.metadata?.[COMBAT_LINK_KEY]);
       const remove = [];
@@ -936,11 +956,24 @@ async function syncCombatLinks(_items) {
           item.endPosition = update.end;
         }
       });
+      sceneItems = null;
     } while (runtime.combatLinkSyncRequested);
   } catch (error) {
     console.warn("Não foi possível atualizar as ligações entre tokens", error);
   } finally {
     runtime.combatLinkSyncBusy = false;
+  }
+}
+
+async function createCombatLinkFromDrop(sourceId, targetId, kind) {
+  try {
+    const items = await OBR.scene.items.getItems([sourceId, targetId]);
+    const source = items.find((item) => item.id === sourceId && item.layer === "CHARACTER");
+    const target = items.find((item) => item.id === targetId && item.layer === "CHARACTER");
+    if (!source || !target) return;
+    await createCombatLink(source, target, kind);
+  } catch (error) {
+    console.warn("Não foi possível criar a ligação entre tokens", error);
   }
 }
 
@@ -953,20 +986,17 @@ async function setupCombatLinkTool(publicBase) {
     id: COMBAT_LINK_MODE_ID,
     icons: [{ icon: iconUrl, label: "Arrastar entre tokens", filter: { activeTools: [COMBAT_LINK_TOOL_ID], roles: ["GM"] } }],
     onToolDragStart(_context, event) {
-      runtime.linkDragSourceId = event.target?.layer === "CHARACTER" ? event.target.id : "";
+      runtime.linkDragSourceId = !event.transformer && event.target?.layer === "CHARACTER" ? event.target.id : "";
     },
-    async onToolDragEnd(_context, event) {
+    onToolDragEnd(context, event) {
       const sourceId = runtime.linkDragSourceId;
       runtime.linkDragSourceId = "";
       const target = event.target?.layer === "CHARACTER" ? event.target : null;
-      if (!sourceId || !target) return;
-      const sceneItems = await OBR.scene.items.getItems();
-      const source = sceneItems.find((item) => item.id === sourceId);
-      const resolvedTarget = sceneItems.find((item) => item.id === target.id) || target;
-      if (!source) return;
-      const toolMetadata = await OBR.tool.getMetadata(COMBAT_LINK_TOOL_ID);
-      await createCombatLink(source, resolvedTarget, toolMetadata?.kind === "help" ? "help" : "attack");
+      if (!sourceId || !target || sourceId === target.id) return;
+      const kind = context?.metadata?.kind === "help" ? "help" : "attack";
+      void createCombatLinkFromDrop(sourceId, target.id, kind);
     },
+    onToolDragCancel() { runtime.linkDragSourceId = ""; },
     onDeactivate() { runtime.linkDragSourceId = ""; },
   });
 }
@@ -1630,7 +1660,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.7</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.8</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -3451,7 +3481,7 @@ async function setupOwlbear() {
       catch (error) { console.warn("Não foi possível registrar a ferramenta de ligação entre tokens", error); }
       OBR.scene.items.onChange((items) => {
         void syncConditionIcons(items, publicBase);
-        void syncCombatLinks(items);
+        scheduleCombatLinkSync(items);
       });
       try { await syncConditionIcons(await OBR.scene.items.getItems(), publicBase); }
       catch (error) { console.warn("Não foi possível carregar os ícones de condição da cena", error); }

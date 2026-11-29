@@ -48,6 +48,11 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **SrBubolisco** é o mestre e criador do sistema. A identidade visual do sistema está incluída nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.8
+
+- As setas entre tokens não deixam mais a interação aguardando a leitura completa da cena; os tokens são consultados pelo identificador após o gesto terminar.
+- O reposicionamento das setas é agrupado durante movimentos de tokens para reduzir atualizações de sincronização na sala.
+
 ### Observações da versão 0.5.7
 
 - O Mestre pode guardar todos os registros da sessão e exportar o Histórico em `.txt`. Com a opção desligada, o Histórico mantém os 100 registros mais recentes.
