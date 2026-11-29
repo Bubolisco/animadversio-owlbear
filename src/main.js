@@ -2,6 +2,7 @@ import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
+const APP_VERSION = "0.5.12";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
@@ -134,9 +135,9 @@ const COMBAT_EXPLANATIONS = {
 };
 
 const ACTION_EXPLANATIONS = {
-  attack: "Ataque: 2D6 + VIG + MOD contra a MS do inimigo. Uma tentativa de ataque por turno. Graus: 12–14 concede um Ponto Vital extra (1D6) e outro SDL; 15–17 triplica o dano; 18+ faz o alvo perder o próximo turno.",
+  attack: "Ataque: 2D6 + VIG + MOD contra a MS do inimigo. Uma tentativa de ataque por turno. Escolha na ficha o bônus de cada Grau (12, 15 e 18); por padrão, 12 incapacita o alvo, 15 triplica o dano e 18 concede Ponto Vital e SDL extras. Só o maior Grau alcançado se aplica.",
   autodefense: "Autodefesa: 2D6 + DES + MOD contra a MS do inimigo; escolha Esquiva, Defesa ou Fuga. Configure na ficha um bônus para cada Grau: Grau 1 ≥12, Grau 2 ≥15 e Grau 3 ≥18. Só o maior Grau alcançado se aplica.",
-  help: "Ajuda: 2D6 + IND + MOD contra uma MS aleatória. Escolha proteção, cura (1D6, Kit e AC) ou apoio (−1 ND). Graus: 12–14 concede Kit Rápido de cura (1D6); 15–17 concede +2D6 de dano final ao aliado; 18+ concede 1D6 de redução do próximo dano do aliado.",
+  help: "Ajuda: 2D6 + IND + MOD contra uma MS aleatória. Escolha proteção, cura (1D6, Kit e AC) ou apoio (−1 ND). Configure na ficha um bônus para cada Grau (12, 15 e 18); por padrão, concede cura adicional, +2D6 no próximo ataque ou redução de 1D6 do próximo dano do aliado. Só o maior Grau alcançado se aplica.",
   perception: "Percepção: 2D6 + COG + MOD contra MS específica. Interpreta visão, audição, olfato, tato e paladar.",
   conversation: "Conversação: 2D6 + INT + MOD contra MS específica. Usa diálogo, charme, persuasão, intimidação ou malandragem.",
   luck: "Sorte: 2D6 + SOR + MOD. Use quando o Mestre pedir um teste de Sorte.",
@@ -227,7 +228,7 @@ const blankSheet = (name = "") => ({
   actorType: "",
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
   resources: { ...Object.fromEntries(RESOURCES.map(([key]) => [key, ""])), TDP: "" },
-  combat: { hdc: "", nd: "", ms: "", exeMax: "", defenseBonuses: { grade1: "ddc", grade2: "tdp", grade3: "extraAttack" }, pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0, pendingCriticalMultiplier: 0, pendingEvasion: 0, rewardsClaimed: false },
+  combat: { hdc: "", nd: "", ms: "", exeMax: "", defenseBonuses: { grade1: "ddc", grade2: "tdp", grade3: "extraAttack" }, attackBonuses: { grade1: "skip", grade2: "tripleDamage", grade3: "extraVital" }, helpBonuses: { grade1: "quickHeal", grade2: "damageBonus", grade3: "protectionBonus" }, pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0, pendingCriticalMultiplier: 0, pendingEvasion: 0, rewardsClaimed: false },
   actionCosts: Object.fromEntries(COMBAT_ACTION_COSTS.map(({ key }) => [key, { resource: "EXE", amount: key === "attack" ? "2" : key === "help" ? "1" : "0" }])),
   modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
@@ -400,12 +401,18 @@ function normalizeSheet(sheet = {}) {
       return normalizedAbility;
     }) : [],
   };
-  const bonusOptions = new Set(["ddc", "tdp", "extraAttack", "none"]);
-  normalized.combat.defenseBonuses = Object.fromEntries([1, 2, 3].map((grade) => {
-    const key = `grade${grade}`;
-    const configured = normalized.combat.defenseBonuses?.[key];
-    return [key, bonusOptions.has(configured) ? configured : base.combat.defenseBonuses[key]];
-  }));
+  const gradeBonusOptions = {
+    defenseBonuses: new Set(["ddc", "tdp", "extraAttack", "none"]),
+    attackBonuses: new Set(["skip", "tripleDamage", "extraVital", "none"]),
+    helpBonuses: new Set(["quickHeal", "damageBonus", "protectionBonus", "none"]),
+  };
+  for (const [field, options] of Object.entries(gradeBonusOptions)) {
+    normalized.combat[field] = Object.fromEntries([1, 2, 3].map((grade) => {
+      const key = `grade${grade}`;
+      const configured = normalized.combat[field]?.[key];
+      return [key, options.has(configured) ? configured : base.combat[field][key]];
+    }));
+  }
   if (!sheet.combat?.defenseBonuses && Number(normalized.combat.pendingDdc) > 0) normalized.combat.pendingDdc = 1;
   for (const actionCost of Object.values(normalized.actionCosts)) {
     if (!COST_RESOURCES.some(([key]) => key === actionCost.resource)) actionCost.resource = "EXE";
@@ -1379,19 +1386,21 @@ function renderActionCostEditor(sheet, record) {
     <div class="form-grid action-cost-grid">${COMBAT_ACTION_COSTS.map(({ key, name }) => `<div class="action-cost-row"><strong>${name}</strong><label class="field"><span>Recurso</span><select data-action-cost="${key}" data-cost-field="resource" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([resource, label]) => `<option value="${resource}" ${sheet.actionCosts?.[key]?.resource === resource ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label><label class="field"><span>Quantidade</span><input type="number" min="0" data-action-cost="${key}" data-cost-field="amount" value="${htmlEscape(sheet.actionCosts?.[key]?.amount ?? "0")}" ${editable ? "" : "disabled"} /></label></div>`).join("")}</div>`;
 }
 
-function renderDefenseBonusEditor(sheet, record) {
+function renderGradeBonusEditor(sheet, record, action, title, explanation, choices) {
   const editable = canManageOwnedRule(record);
-  const choices = [
-    ["ddc", "+1D6 no próximo teste de combate"],
-    ["tdp", "+2D6 de TDP temporário contra o próximo dano"],
-    ["extraAttack", "Ataque extra no próximo turno"],
-    ["none", "Sem bônus automático"],
-  ];
-  return `<section class="defense-bonus-editor"><div class="section-heading"><div><span class="section-kicker">ESCOLHA DO JOGADOR</span><h3>Bônus por Grau de Autodefesa</h3></div></div><p class="subtle">Escolha um efeito diferente para cada Grau. Só o maior Grau alcançado em um teste será aplicado.</p><div class="form-grid defense-grade-grid">${[1, 2, 3].map((grade) => {
+  return `<section class="defense-bonus-editor"><div class="section-heading"><div><span class="section-kicker">ESCOLHA DO JOGADOR</span><h3>Bônus por Grau de ${htmlEscape(title)}</h3></div></div><p class="subtle">${htmlEscape(explanation)}</p><div class="form-grid defense-grade-grid">${[1, 2, 3].map((grade) => {
     const key = `grade${grade}`;
     const threshold = [12, 15, 18][grade - 1];
-    return `<label class="field"><span>Grau ${grade} · resultado ≥ ${threshold}</span><select data-defense-bonus="${key}" ${editable ? "" : "disabled"}>${choices.map(([value, label]) => `<option value="${value}" ${sheet.combat.defenseBonuses?.[key] === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>`;
+    return `<label class="field"><span>Grau ${grade} · resultado ≥ ${threshold}</span><select data-grade-bonus="${action}" data-grade="${key}" ${editable ? "" : "disabled"}>${choices.map(([value, label]) => `<option value="${value}" ${sheet.combat[`${action}Bonuses`]?.[key] === value ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label>`;
   }).join("")}</div></section>`;
+}
+
+function renderGradeBonusEditors(sheet, record) {
+  return [
+    renderGradeBonusEditor(sheet, record, "defense", "Autodefesa", "Escolha um efeito diferente para cada Grau; só o maior Grau alcançado no teste será aplicado.", [["ddc", "+1D6 no próximo teste de combate"], ["tdp", "+2D6 de TDP temporário contra o próximo dano"], ["extraAttack", "Ataque extra no próximo turno"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "attack", "Ataque", "Ao acertar, escolha o efeito de cada Grau: 12, 15 e 18. Só o maior Grau alcançado será aplicado.", [["skip", "Alvo perde o próximo turno"], ["tripleDamage", "Triplica o dano"], ["extraVital", "Ponto Vital extra (1D6) e outro SDL"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "help", "Ajuda", "Ao obter sucesso, escolha o efeito de cada Grau. Só o maior Grau alcançado será aplicado; bônus de aliado não se aplicam ao usar Apoio contra inimigo.", [["quickHeal", "Cura adicional de 1D6 VIT no aliado"], ["damageBonus", "+2D6 de dano no próximo ataque do aliado"], ["protectionBonus", "Reduz o próximo dano do aliado em 1D6"], ["none", "Sem bônus automático"]]),
+  ].join("");
 }
 
 function renderWeaponEditor(sheet, record) {
@@ -1542,7 +1551,7 @@ function getCardStats(sheet, visibleOnly = false) {
     sections.push(cardSection("resources", "Recursos", content));
   }
   if (show("conditions") && sheet.conditions?.length) {
-    sections.push(cardSection("conditions", "Condições", `<div class="chips condition-icon-list">${sheet.conditions.map((condition) => `<span class="chip condition" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição.")}" tabindex="0" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição."}`)}">${CONDITION_ICON_FILES[condition] ? `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}" alt="" loading="lazy" />` : ""}${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
+  sections.push(cardSection("conditions", "Condições", `<div class="chips condition-icon-list">${sheet.conditions.map((condition) => `<span class="chip condition" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição.")}" tabindex="0" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição."}`)}">${CONDITION_ICON_FILES[condition] ? `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}?v=${APP_VERSION}" alt="" loading="lazy" />` : ""}${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
   }
   const psychology = [
     ["mania", "Mania", sheet.psychology?.mania],
@@ -1609,7 +1618,7 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
       return `<div class="card-highlight-stat${explanation ? " help-tooltip" : ""}" ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : `title="${htmlEscape(label)}"`}><span>${shortLabel}</span><strong>${htmlEscape(value === "" || value === undefined || value === null ? "—" : value)}</strong><small>${label}</small></div>`;
     }).join("")}</div>`
     : "";
-  const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
+  const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}?v=${APP_VERSION}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
   const secondaryIdentity = [race, archetype].filter(Boolean).join(" · ");
   const identityContent = `<div class="card-topline"><header class="card-header"><div class="card-portrait-frame"><img src="${htmlEscape(portrait)}" alt="Imagem de ${htmlEscape(displayName)}" /></div><div class="card-identification-lines"><p class="card-name-row"><strong>${htmlEscape(displayName)}</strong>${playerName ? `<span>— ${htmlEscape(playerName)}</span>` : ""}</p><p class="card-meta-row">${htmlEscape(secondaryIdentity || actorTypeLabel(sheet.actorType))}</p></div></header>${conditionMarkup}</div>`;
   return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
@@ -1747,7 +1756,7 @@ function render() {
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
         ${isEnemy ? `<p class="subtle">HDC do inimigo = ND × 3. Se a MS estiver preenchida, ela será usada como consta na carta; caso contrário, o sistema calcula 1D6 + HDC.</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
-        ${!isEnemy ? renderDefenseBonusEditor(runtime.sheet, record) : ""}
+        ${!isEnemy ? renderGradeBonusEditors(runtime.sheet, record) : ""}
         ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", min: 0, max: 6, step: 1, editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
         <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", min: 0, max: derivedResourceCap(key, runtime.sheet.attributes) ?? undefined, step: 1, editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
@@ -2207,9 +2216,9 @@ function bindEvents() {
     render();
     scheduleSave();
   }));
-  document.querySelectorAll("[data-defense-bonus]").forEach((select) => select.addEventListener("change", () => {
+  document.querySelectorAll("[data-grade-bonus]").forEach((select) => select.addEventListener("change", () => {
     if (!canManageOwnedRule()) { render(); return; }
-    runtime.sheet.combat.defenseBonuses[select.dataset.defenseBonus] = select.value;
+    runtime.sheet.combat[`${select.dataset.gradeBonus}Bonuses`][select.dataset.grade] = select.value;
     scheduleSave();
   }));
   document.querySelector("#roll-survival")?.addEventListener("click", rollSurvivalAttempt);
@@ -2627,25 +2636,41 @@ async function syncConditionIcons(sceneItems, publicBase) {
       }
     }
     const existing = sceneItems.filter((item) => item.metadata?.[CONDITION_ICON_KEY]);
-    const existingByKey = new Map(existing.map((item) => [`${item.metadata[CONDITION_ICON_KEY].tokenId}:${item.metadata[CONDITION_ICON_KEY].condition}`, item]));
-    const remove = existing.filter((item) => !active.has(`${item.metadata[CONDITION_ICON_KEY].tokenId}:${item.metadata[CONDITION_ICON_KEY].condition}`));
+    const currentKeys = new Set();
+    const remove = existing.filter((item) => {
+      const marker = item.metadata[CONDITION_ICON_KEY];
+      const key = `${marker.tokenId}:${marker.condition}`;
+      const activeEntry = active.get(key);
+      if (!activeEntry) return true;
+      const expectedUrl = new URL(`conditions/${encodeURIComponent(CONDITION_ICON_FILES[activeEntry.condition])}`, publicBase);
+      expectedUrl.searchParams.set("v", APP_VERSION);
+      const current = marker.layoutVersion === 2 && item.image?.url === expectedUrl.href;
+      if (current) currentKeys.add(key);
+      return !current;
+    });
     if (remove.length) await OBR.scene.items.deleteItems(remove.map((item) => item.id));
     const additions = [];
     for (const [key, { character, condition }] of active) {
-      if (existingByKey.has(key)) continue;
+      if (currentKeys.has(key)) continue;
       const file = CONDITION_ICON_FILES[condition];
+      const imageUrl = new URL(`conditions/${encodeURIComponent(file)}`, publicBase);
+      imageUrl.searchParams.set("v", APP_VERSION);
       const iconWidth = 64;
       const characterWidth = (Number(character.image?.width) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.x) || 1);
       const characterHeight = (Number(character.image?.height) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.y) || 1);
-      const iconScale = 0.42;
-      const iconGap = 0.08;
+      const iconScale = 0.3;
+      const iconGap = 0.04;
       const tokenId = character.id;
-      const conditionIndex = [...active.keys()].filter((entry) => entry.startsWith(`${tokenId}:`)).indexOf(key);
+      const tokenConditionKeys = [...active.keys()].filter((entry) => entry.startsWith(`${tokenId}:`));
+      const conditionIndex = tokenConditionKeys.indexOf(key);
+      const columns = 4;
+      const column = conditionIndex % columns;
+      const row = Math.floor(conditionIndex / columns);
       const position = {
-        x: Number(character.position?.x || 0) + characterWidth / 2 + iconScale / 2 + iconGap,
-        y: Number(character.position?.y || 0) - characterHeight / 2 + iconScale / 2 + conditionIndex * (iconScale + iconGap),
+        x: Number(character.position?.x || 0) + characterWidth / 2 - iconScale / 2 - column * (iconScale + iconGap),
+        y: Number(character.position?.y || 0) - characterHeight / 2 - iconScale / 2 - iconGap - row * (iconScale + iconGap),
       };
-      const badge = buildImage({ url: new URL(`conditions/${encodeURIComponent(file)}`, publicBase).href, width: iconWidth, height: iconWidth }, { dpi: iconWidth, offset: { x: iconWidth / 2, y: iconWidth / 2 } })
+      const badge = buildImage({ url: imageUrl.href, width: iconWidth, height: iconWidth }, { dpi: iconWidth, offset: { x: iconWidth / 2, y: iconWidth / 2 } })
         .id(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
         .position(position)
         .scale({ x: iconScale, y: iconScale })
@@ -2654,7 +2679,7 @@ async function syncConditionIcons(sceneItems, publicBase) {
         .disableHit(true)
         .disableAutoZIndex(true)
         .build();
-      badge.metadata = { ...(badge.metadata || {}), [CONDITION_ICON_KEY]: { tokenId: character.id, condition } };
+      badge.metadata = { ...(badge.metadata || {}), [CONDITION_ICON_KEY]: { tokenId: character.id, condition, layoutVersion: 2 } };
       additions.push(badge);
     }
     if (additions.length) await OBR.scene.items.addItems(additions);
@@ -3503,8 +3528,24 @@ async function resolveAutodefense(actor, target, state) {
   await saveSheetForItem(actor.item.id, actor.sheet);
 }
 
+function gradeForResult(total) {
+  return Number(total) >= 18 ? 3 : Number(total) >= 15 ? 2 : Number(total) >= 12 ? 1 : 0;
+}
+
+function publishBonusRoll(combatant, action, grade, dice, total, effect) {
+  const identity = combatantIdentity(combatant);
+  void publishRollToast({
+    rollType: "test",
+    action: `${action} · Grau ${grade}`,
+    ...identity,
+    dice,
+    total,
+    formula: `${dice.length}D6 (${dice.join(" + ")}) = ${total} · ${effect}`,
+  });
+}
+
 function applyDefenseBonuses(actor, check, state, readyRound) {
-  const grade = check.total >= 18 ? 3 : check.total >= 15 ? 2 : check.total >= 12 ? 1 : 0;
+  const grade = gradeForResult(check.total);
   if (!grade) return;
   const bonus = actor.sheet.combat.defenseBonuses?.[`grade${grade}`] || "none";
   if (bonus === "extraAttack") {
@@ -3553,19 +3594,28 @@ async function resolvePlayerAttack(actor, target, state) {
   const firstLocation = applyLocalizedEffect(target, location, state);
   rawDamage = firstLocation.multiplier * (rawDamage + firstLocation.bonusDamage);
   description += `; SDL ${firstLocation.detail}`;
-  const attackGrade = check.total >= 18 ? 1 : check.total >= 15 ? 2 : check.total >= 12 ? 3 : 0;
-  if (attackGrade === 3) {
-    const extraLocationNumber = randomD6();
-    const extraVital = rollDice(1).total;
-    const extraLocation = applyLocalizedEffect(target, extraLocationNumber, state);
-    rawDamage = extraLocation.multiplier * (rawDamage + extraVital + extraLocation.bonusDamage);
-    description += `; Grau 3: +1D6 (${extraVital}) e SDL extra ${extraLocation.detail}`;
-  } else if (attackGrade === 2) {
-    rawDamage *= 3;
-    description += "; Grau 2: dano triplicado";
-  } else if (attackGrade === 1) {
-    target.sheet.combat.pendingSkip = Math.max(1, Number(target.sheet.combat.pendingSkip) || 0);
-    description += "; Grau 1: alvo perde o próximo turno";
+  const attackGrade = gradeForResult(check.total);
+  if (attackGrade) {
+    const gradeBonus = actor.sheet.combat.attackBonuses?.[`grade${attackGrade}`] || "none";
+    if (gradeBonus === "extraVital") {
+      const extraLocationNumber = randomD6();
+      const extraDie = rollDice(1);
+      const extraVital = extraDie.total;
+      const extraLocation = applyLocalizedEffect(target, extraLocationNumber, state);
+      rawDamage = extraLocation.multiplier * (rawDamage + extraVital + extraLocation.bonusDamage);
+      description += `; Grau ${attackGrade}: +1D6 (${extraVital}) e SDL extra ${extraLocation.detail}`;
+      publishBonusRoll(actor, "Ataque · Ponto Vital extra", attackGrade, extraDie.dice, extraVital, `SDL extra ${extraLocation.detail}`);
+    } else if (gradeBonus === "tripleDamage") {
+      rawDamage *= 3;
+      description += `; Grau ${attackGrade}: dano triplicado`;
+    } else if (gradeBonus === "skip") {
+      target.sheet.combat.pendingSkip = Math.max(1, Number(target.sheet.combat.pendingSkip) || 0);
+      description += `; Grau ${attackGrade}: alvo perde o próximo turno`;
+    } else {
+      description += `; Grau ${attackGrade}: sem bônus automático configurado`;
+    }
+    const bonusLabel = ({ extraVital: "Ponto Vital e SDL extra", tripleDamage: "dano triplicado", skip: "alvo perde o próximo turno", none: "nenhum bônus" })[gradeBonus] || "nenhum bônus";
+    combatLog(state, `${actorName(actor)} aplicou o bônus de Ataque do Grau ${attackGrade}: ${bonusLabel}.`);
   }
   const weaponTrigger = weaponTriggerForRoll(weapon, check.total);
   rawDamage = applyWeaponTrigger(actor, target, weaponTrigger, rawDamage, state);
@@ -3704,20 +3754,30 @@ async function resolveHelp(actor, target, state) {
     target.sheet.combat.pendingReduction = (Number(target.sheet.combat.pendingReduction) || 0) + reduction.total;
     combatLog(state, `${target.sheet.name || target.item.name} recebe proteção de ${reduction.total} contra o próximo dano (1D6: ${reduction.dice.join("+")}).`);
   }
-  if (check.total >= 12 && target.sheet.actorType !== "enemy") {
-    const bonus = rollDice(2);
-    target.sheet.combat.pendingDamage = (Number(target.sheet.combat.pendingDamage) || 0) + bonus.total;
-    combatLog(state, `Bônus de Ajuda: +${bonus.total} de dano final (${bonus.dice.join("+")}) no próximo ataque de ${target.sheet.name || target.item.name}.`);
-  }
-  if (check.total >= 15 && target.sheet.resources.VIT !== "") {
-    const healing = rollDice(1);
-    setResourceValue(target.sheet, "VIT", Number(target.sheet.resources.VIT) + healing.total);
-    combatLog(state, `Bônus de Ajuda: ${target.sheet.name || target.item.name} recuperou mais ${healing.total} VIT (1D6: ${healing.dice.join("+")}).`);
-  }
-  if (total >= 18) {
-    const reduction = rollDice(1);
-    target.sheet.combat.pendingReduction = (Number(target.sheet.combat.pendingReduction) || 0) + reduction.total;
-    combatLog(state, `Bônus de Ajuda: proteção adicional de ${reduction.total} (1D6: ${reduction.dice.join("+")}) no próximo dano.`);
+  const helpGrade = gradeForResult(check.total);
+  if (helpGrade) {
+    const gradeBonus = actor.sheet.combat.helpBonuses?.[`grade${helpGrade}`] || "none";
+    const allyTarget = target.sheet.actorType !== "enemy";
+    if (gradeBonus === "none") {
+      combatLog(state, `Grau ${helpGrade} de Ajuda: nenhum bônus adicional foi aplicado.`);
+    } else if (!allyTarget) {
+      combatLog(state, `Grau ${helpGrade} de Ajuda não foi aplicado: o bônus escolhido requer um aliado como alvo.`);
+    } else if (gradeBonus === "quickHeal" && target.sheet.resources.VIT !== "") {
+      const healing = rollDice(1);
+      setResourceValue(target.sheet, "VIT", Number(target.sheet.resources.VIT) + healing.total);
+      combatLog(state, `Grau ${helpGrade} de Ajuda: ${target.sheet.name || target.item.name} recuperou ${healing.total} VIT (1D6: ${healing.dice.join("+")}).`);
+      publishBonusRoll(actor, "Ajuda · Cura adicional", helpGrade, healing.dice, healing.total, `${target.sheet.name || target.item.name} recupera VIT`);
+    } else if (gradeBonus === "damageBonus") {
+      const bonus = rollDice(2);
+      target.sheet.combat.pendingDamage = (Number(target.sheet.combat.pendingDamage) || 0) + bonus.total;
+      combatLog(state, `Grau ${helpGrade} de Ajuda: +${bonus.total} de dano final (${bonus.dice.join("+")}) no próximo ataque de ${target.sheet.name || target.item.name}.`);
+      publishBonusRoll(actor, "Ajuda · Dano adicional", helpGrade, bonus.dice, bonus.total, `bônus para o próximo ataque de ${target.sheet.name || target.item.name}`);
+    } else if (gradeBonus === "protectionBonus") {
+      const reduction = rollDice(1);
+      target.sheet.combat.pendingReduction = (Number(target.sheet.combat.pendingReduction) || 0) + reduction.total;
+      combatLog(state, `Grau ${helpGrade} de Ajuda: proteção adicional de ${reduction.total} (1D6: ${reduction.dice.join("+")}) contra o próximo dano.`);
+      publishBonusRoll(actor, "Ajuda · Proteção adicional", helpGrade, reduction.dice, reduction.total, `reduz o próximo dano de ${target.sheet.name || target.item.name}`);
+    }
   }
   await saveSheetForItem(target.item.id, target.sheet);
 }

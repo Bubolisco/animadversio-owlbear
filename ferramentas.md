@@ -1,7 +1,7 @@
 # Ferramentas, funções e regras da extensão
 
 **Projeto:** Animadversio – Apoio de Mesa para Owlbear Rodeo  
-**Versão conferida:** 0.5.11  
+**Versão conferida:** 0.5.12  
 **Auditoria estática:** 29/11/2026
 
 Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise foi estática: não consultei bases de vulnerabilidades em tempo real, não instalei dependências e não validei fluxos dentro de uma sala Owlbear. As permissões efetivas da plataforma e a sincronização entre vários clientes precisam de verificação prática antes de uma publicação.
@@ -44,7 +44,7 @@ As rolagens recentes aparecem na aba e são limitadas às 20 entradas mais recen
 - **Iniciativa:** o Mestre inicia a rodada. Cada combatente rola 1D6 mais seu bônus; empates são rerrolados até 100 vezes e, persistindo, a ordem é desempata pelo identificador do token.
 - **Turnos e ações:** Personagens e NPCs têm até 2 pontos de ação por turno; Inimigos têm 1. Feitiços custam 2 pontos; outras ações individuais custam 1. Há limite de um ataque comum e uma habilidade situacional por turno, salvo ataque extra concedido por efeito. O custo de recurso de Ataque, Autodefesa e Ajuda é configurável na ficha. Ações coletivas usam os turnos completos dos participantes e têm regra própria abaixo.
 - **Resolução:** o Mestre executa as ações pelo painel de combate. Jogadores só podem resolver, por esse painel, ações do próprio personagem vinculado; inimigos e NPCs sem jogador vinculado ficam sob controle do Mestre.
-- **Bônus de Autodefesa:** cada ficha pode escolher um efeito para cada Grau: Grau 1 a partir de 12, Grau 2 a partir de 15 e Grau 3 a partir de 18. Só o maior Grau alcançado é aplicado. As opções são +1D6 no próximo teste de combate, +2D6 de TDP contra o próximo dano, ataque extra no próximo turno ou nenhum efeito automático. O padrão inicial é DDC, TDP e ataque extra, respectivamente.
+- **Bônus por Grau:** cada ficha pode escolher efeitos para Ataque, Ajuda e Autodefesa nos limites 12, 15 e 18. Só o maior Grau alcançado é aplicado. Os efeitos padrão seguem a ficha física; rolagens adicionais dos bônus de Ataque/Ajuda também geram avisos para a mesa.
 - **Ações coletivas:** União e Ataque Crítico aceitam Personagens/NPCs que ainda não iniciaram seu turno na rodada. Exigem pelo menos dois participantes, incluindo quem está no turno atual, e um Inimigo como alvo. Cada participante paga 3 MOB na União ou 4 MOB no Ataque Crítico, e perde as duas ações do turno mesmo se o teste falhar. Há no máximo uma ação coletiva por rodada.
 - **Avanço de rodada:** o Mestre avança a ordem. Ao encerrar a rodada, o código recupera a Execução conforme a reserva configurada e rola a iniciativa da rodada seguinte.
 - **Registro do combate:** guarda as últimas 20 entradas, com rolagens e resultados de combate. O botão Limpar registro limpa apenas esta lista; o Histórico permanece.
@@ -65,7 +65,7 @@ Ferramenta do Mestre para indicar relações entre tokens. Selecione a origem e 
 
 ### Condições
 
-As condições podem ser marcadas na ficha e seus ícones são sincronizados nos tokens. A ficha/carta também mostra as condições quando o campo correspondente está visível. Penalidades numéricas são aplicadas ao marcar e a redução registrada é restaurada ao desmarcar, respeitando o limite atual do recurso.
+As condições podem ser marcadas na ficha e seus ícones marfim de alto contraste são sincronizados em pequenos grupos no canto superior direito dos tokens. A ficha/carta também mostra os ícones quando o campo correspondente está visível. Penalidades numéricas são aplicadas ao marcar e a redução registrada é restaurada ao desmarcar, respeitando o limite atual do recurso.
 
 ## Atributos, recursos e valores de combate
 
@@ -131,7 +131,7 @@ Ao remover condição com penalidade numérica, a extensão devolve a quantidade
 
 O Mestre escolhe atacante, alvo e armamento. O teste de ataque usa 2D6 + VIG + MOD contra a MS do inimigo. A descrição do armamento pode reduzir a MS. Em sucesso, o dano configurado é rolado e o SDL define a localização/efeito: cabeça multiplica o dano por 2; tronco soma 2D6; braço reduz ND do inimigo ou TDP do alvo; perna pode fazer o alvo perder o próximo turno. O dano final considera TDP e proteções/reduções temporárias. Uma arma pode declarar gatilhos de sucesso para multiplicador, dano adicional, pular turno ou recuperar recursos.
 
-Os efeitos altos de Ataque executados pelo código são: resultado 12–14 rola um Ponto Vital extra e um SDL adicional; 15–17 triplica o dano; 18 ou mais faz o alvo perder o próximo turno. O código também oferece a opção de rolar SDL extra para arma que indique Ponto Vital extra. Em todos os testes, resultado igual à MS já é sucesso.
+Cada ficha permite escolher qual bônus de Ataque será usado em cada Grau. Os limites são 12, 15 e 18 e só o Grau mais alto é aplicado. O padrão segue a ficha física: Grau 1 incapacita o alvo e faz perder o próximo turno; Grau 2 triplica o dano; Grau 3 rola um Ponto Vital extra e um SDL adicional. A ficha também pode oferecer SDL extra opcional para arma que indique Ponto Vital extra. Em todos os testes, resultado igual à MS já é sucesso.
 
 ### Ataques de inimigo
 
@@ -139,11 +139,13 @@ O ataque usa a MS do inimigo, fixa ou calculada a partir de ND. O personagem/NPC
 
 ### Ajuda
 
-Ajuda usa 2D6 + IND + MOD contra uma MS sorteada entre 1D6 e 6D6. O efeito escolhido pode curar VIT, proteger contra dano futuro ou reduzir ND do inimigo no próximo ataque recebido. A ação pode ainda conceder os efeitos de bônus descritos na ficha.
+Ajuda usa 2D6 + IND + MOD contra uma MS sorteada entre 1D6 e 6D6. O efeito escolhido pode curar VIT, proteger contra dano futuro ou reduzir ND do inimigo no próximo ataque recebido. Cada ficha também pode escolher o bônus de Ajuda por Grau (12/15/18): cura adicional de 1D6, +2D6 de dano no próximo ataque do aliado ou redução de 1D6 no próximo dano do aliado. Só o maior Grau alcançado é aplicado. Esses bônus exigem alvo aliado e não se aplicam quando Ajuda é usada para apoiar contra um inimigo.
 
 ### Autodefesa e Graus escolhidos pelo jogador
 
-Autodefesa usa 2D6 + DES + MOD contra a MS inimiga. Quando o teste tem sucesso, a ficha aplica apenas o maior Grau atingido: Grau 1 em 12–14, Grau 2 em 15–17 e Grau 3 a partir de 18. Cada ficha guarda a escolha de efeito para cada Grau: +1D6 no próximo teste de combate, +2D6 como TDP temporário contra o próximo dano, ataque extra no próximo turno ou nenhum efeito automático. O dono da ficha pode alterar essas três escolhas sem depender da permissão geral de edição de combate. O dado extra de TDP é consumido pelo próximo dano recebido; o DDC é consumido pelo próximo teste de combate; o ataque extra é usado no próximo turno elegível.
+Autodefesa usa 2D6 + DES + MOD contra a MS inimiga. Quando o teste tem sucesso, a ficha aplica apenas o maior Grau atingido: Grau 1 em 12–14, Grau 2 em 15–17 e Grau 3 a partir de 18. Cada ficha escolhe separadamente para cada Grau entre +1D6 no próximo teste de combate, +2D6 de TDP temporário contra o próximo dano, ataque extra no próximo turno ou nenhum efeito automático. O dono da ficha pode editar as escolhas sem depender da permissão geral de edição de combate. O dado extra de TDP é consumido pelo próximo dano recebido; o DDC é consumido pelo próximo teste de combate; o ataque extra é usado no próximo turno elegível.
+
+Os efeitos de Ataque e Ajuda usam os mesmos limites de Grau e também podem ser escolhidos individualmente na ficha. Ataque oferece incapacitar o alvo, triplicar o dano ou rolar Ponto Vital/SDL extra. Ajuda oferece cura adicional, dano adicional ao próximo ataque do aliado ou redução de dano recebida pelo aliado. Apenas o maior Grau alcançado resolve efeito.
 
 ### Ações coletivas
 
@@ -185,10 +187,11 @@ Ao reduzir VIT de inimigo de um valor acima de zero para zero, a extensão faz u
 ### Inconsistências corrigidas nesta revisão
 
 1. **Empate contra MS:** removido da classificação; igualdade com a MS agora é sucesso nos avisos e no Histórico.
-2. **Graus de Autodefesa:** os limites 12/15/18 são editáveis por escolha de efeito em cada ficha; apenas o maior Grau é aplicado. O DDC extra é consumido no próximo teste de combate.
-3. **Ações coletivas:** União e Ataque Crítico foram adicionados com custo fixo por participante, perda dos turnos e limite de uma por rodada.
-4. **Sobrevida:** ao chegar a 0 VIT, Personagens e NPCs iniciam tentativas automáticas, uma por vez; cada resultado é comunicado e três fracassos causam morte. O trauma de Insano(a) continua pendente da lista que o Mestre enviará.
-5. **Histórico “do dia”:** agora detecta a virada da data local na próxima leitura/gravação, arquiva o dia e reseta a seleção de retenção.
+2. **Graus de bônus:** Ataque, Ajuda e Autodefesa permitem escolher um efeito por Grau (12/15/18); somente o maior Grau alcançado é aplicado. A resolução de Ajuda usa o resultado do próprio teste para identificar o Grau, sem depender de uma variável inexistente.
+3. **Ícones de condição:** os SVGs agora usam uma cor marfim visível em fundos escuros; os marcadores nos tokens são posicionados acima do canto direito e recriados para atualizar assets antigos.
+4. **Ações coletivas:** União e Ataque Crítico foram adicionados com custo fixo por participante, perda dos turnos e limite de uma por rodada.
+5. **Sobrevida:** ao chegar a 0 VIT, Personagens e NPCs iniciam tentativas, uma por vez; cada resultado é comunicado e três fracassos causam morte. O trauma de Insano(a) continua pendente da lista que o Mestre enviará.
+6. **Histórico “do dia”:** agora detecta a virada da data local na próxima leitura/gravação, arquiva o dia e reseta a seleção de retenção.
 
 ### Código ou arquivos sem uso aparente
 
@@ -298,7 +301,7 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `activeRecord`: obtém o vínculo da ficha atualmente selecionada.
 - `canEdit`: verifica se o usuário pode editar a ficha inteira; sem uso encontrado na versão auditada.
 - `canEditField`: verifica se o usuário pode editar um grupo de campos.
-- `canManageOwnedRule`: permite ao Mestre ou ao dono da ficha escolher os Graus de Autodefesa ou resolver Sobrevida.
+- `canManageOwnedRule`: permite ao Mestre ou ao dono da ficha escolher os Graus de Ataque, Ajuda e Autodefesa ou resolver Sobrevida.
 - `inputField`: cria campos de entrada com rótulo, valor, limites e permissão.
 - `playerOptions`: constrói opções de jogador responsável.
 - `normalizePartyPlayers`: padroniza os dados da lista de participantes.
@@ -309,7 +312,8 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `parseEnemyAttacks`: converte ataques de inimigos em entradas estruturadas.
 - `renderWeaponOptions`: cria as opções de armamento para a ação selecionada.
 - `renderActionCostEditor`: exibe configuração de custo das ações comuns.
-- `renderDefenseBonusEditor`: deixa configurar o efeito de cada Grau de Autodefesa na ficha.
+- `renderGradeBonusEditor`: cria os três seletores de bônus (limites 12/15/18) para uma ação.
+- `renderGradeBonusEditors`: apresenta os seletores de Ataque, Ajuda e Autodefesa na ficha.
 - `renderWeaponEditor`: exibe edição dos armamentos de personagem/NPC.
 - `renderEnemyAttackEditor`: exibe ataques configurados para inimigos.
 - `renderInventoryEditor`: exibe edição do inventário.
@@ -389,7 +393,9 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `awardDefeatReward`: rola uma recompensa e a adiciona à ficha do responsável pela derrota.
 - `applyConfiguredEffect`: executa efeito estruturado de feitiço/habilidade.
 - `resolveAutodefense`: executa teste defensivo e registra bônus/evitação.
-- `applyDefenseBonuses`: identifica o maior Grau de Autodefesa (12/15/18) e executa a opção escolhida para aquela ficha.
+- `gradeForResult`: identifica o Grau 1, 2 ou 3 pelo resultado mínimo 12, 15 ou 18.
+- `publishBonusRoll`: transmite à mesa em aviso flutuante a rolagem extra de um bônus de Ataque/Ajuda.
+- `applyDefenseBonuses`: executa o efeito de Autodefesa escolhido para o maior Grau alcançado.
 - `resolvePlayerAttack`: executa ataque de personagem/NPC contra inimigo.
 - `resolveEnemyAttack`: executa ataque de inimigo contra personagem/NPC.
 - `resolveAbility`: executa teste e efeito de uma habilidade ativa.

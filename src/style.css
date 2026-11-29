@@ -442,9 +442,9 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .eye-toggle img { width: 100%; height: 100%; }
 .card-topline { align-items: center; }
 .card-condition-icons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 30%; }
-.card-condition-icons img { width: 28px; height: 28px; object-fit: contain; }
+.card-condition-icons img { width: 28px; height: 28px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .85)); }
 .condition-icon-list .chip { display: inline-flex; align-items: center; gap: 6px; }
-.condition-icon-list img { width: 21px; height: 21px; object-fit: contain; }
+.condition-icon-list img { width: 21px; height: 21px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .75)); }
 .card-rewards-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .card-rewards-list li { display: flex; align-items: flex-start; gap: 9px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .card-rewards-list li > span:last-child { display: grid; gap: 3px; }
