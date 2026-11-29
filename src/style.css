@@ -177,6 +177,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .sheet-entry-editor { display: grid; gap: 10px; padding: 12px; border: 1px solid #504237; border-radius: 11px; background: var(--surface); }
 .entry-editor-grid { display: grid; gap: 8px; }
 .spell-entry-heading { grid-template-columns: minmax(0, 2fr) minmax(105px, 1fr) minmax(72px, .55fr); }
+.weapon-entry-heading { grid-template-columns: minmax(0, 2fr) minmax(115px, 1fr) minmax(100px, .8fr); }
 .spell-cost-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .spell-detail-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ability-entry-heading { grid-template-columns: minmax(0, 2fr) minmax(95px, .8fr) minmax(95px, .8fr); }
@@ -198,6 +199,8 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .card-entry-card .card-entry-costs { color: var(--gold); }
 .combat-log { display: grid; gap: 6px; }
 .combat-log-entry { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: #d5c8bb; background: var(--surface); font-size: 10px; line-height: 1.45; }
+.combat-log-entry time { display: block; margin-bottom: 3px; color: var(--gold); font-size: 9px; }
+.history-list { padding-bottom: 4px; }
 
 @media (max-width: 540px) {
   .shell { padding: 14px 13px 32px; }
@@ -218,7 +221,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .roll-grid { grid-template-columns: 1fr; }
   .combat-form { grid-template-columns: 1fr; }
   .action-cost-grid { grid-template-columns: 1fr; }
-  .spell-entry-heading, .ability-entry-heading { grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr); }
+  .spell-entry-heading, .ability-entry-heading, .weapon-entry-heading { grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr); }
   .spell-entry-heading .field:first-child { grid-column: 1 / -1; }
   .spell-cost-grid, .spell-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
