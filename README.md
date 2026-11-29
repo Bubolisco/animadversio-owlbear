@@ -48,6 +48,15 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.5
+
+- VIT, SAN, HDC, TDP, PDM e Nível aparecem em destaque, nessa ordem, no início da ficha e da carta. Inimigos mostram VIT, ND, TDP e Nível.
+- Os controles locais de ocultar/revelar usam os ícones de olho enviados. Atributos, recursos, condições, tipos de rolagem e os destaques HDC/ND, TDP e PDM exibem explicações ao passar o cursor ou focar com teclado. TDP explica absorção de dano e suas fontes; HDC explica aptidão de combate; PDM explica experiência para subir de nível; ND explica dificuldade/perigo e o cálculo da MS inimiga.
+- O Mestre pode publicar de uma a três MS, digitadas ou sorteadas. Os testes de jogadores só ficam disponíveis na aba Rolagem Animadversio após a publicação.
+- Os modificadores ficam atrás de um botão MOD ao lado de cada rolagem. A configuração compartilhada de Rolamento Personalizado aceita 1D6 a 6D6, atributo e MOD.
+- Testes, MS e rolagens de dano exibem avisos compartilhados por cinco segundos; o dano final também informa a redução por TDP. Os avisos não substituem o Histórico.
+- O inspetor de tokens converte a posição do cursor da mesa para coordenadas de tela antes de abrir o resumo, que permanece visível enquanto a ferramenta segue ativa.
+
 ### Observações da versão 0.5.4
 
 - O inventário da carta mostra o item mais recente e recolhe os anteriores até que o jogador os revele.

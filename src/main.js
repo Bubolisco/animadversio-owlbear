@@ -71,6 +71,56 @@ const CONDITIONS = [
   "Morto(a)",
 ];
 
+const CONDITION_EXPLANATIONS = {
+  "Assustado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz SAN em 3 até ser tratado.",
+  "Insano(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: obtém um novo trauma. A ficha não especifica o tratamento; consulte o Mestre.",
+  "Exausto(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz EXE, MOB, HAB e ENE em 3 até ser tratado.",
+  "Ferido(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz EXE, VIT e MOB em 3 até ser tratado.",
+  Doente: "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 3 até ser tratado.",
+  "Drogado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 6 até ser tratado.",
+  "Viciado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 9 até ser tratado.",
+  Inconsciente: "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: fica incapacitado até ser tratado.",
+  "Morto(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: obtém 3 tentativas de Sobrevida. Em cada tentativa, role 1D6; resultado 3 ou maior tem sucesso. A ficha não especifica tratamento; consulte o Mestre.",
+};
+
+const ATTRIBUTE_EXPLANATIONS = {
+  COG: "Cognição: capacidade mental, conhecimento, percepção e raciocínio.",
+  DES: "Destreza: agilidade, coordenação, equilíbrio e precisão.",
+  IND: "Índole: personalidade, autocontrole e estabilidade emocional.",
+  INT: "Interação: comunicação, persuasão, influência e relações com outras pessoas.",
+  VIG: "Vigor: força física, energia, resistência e capacidade de suportar danos.",
+  SOR: "Sorte: fortuna e influência do acaso sobre os acontecimentos.",
+};
+
+const RESOURCE_EXPLANATIONS = {
+  MOB: "Mobilidade: usada para ações de movimento. Baseada em DES: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
+  EXE: "Execução: usada para ações de combate comuns. Baseada em COG ou INT: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
+  HAB: "Habilidade: usada para ações situacionais. Baseada em COG ou DES: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
+  FOR: "Fortúnio: usado para ações de narrativa. Baseado em SOR: 1–2 = 6; 3–4 = 9; 5–6 = 12.",
+  MAL: "Maldição: usada para feitiços. Cada Tomo de Maldição equivale a 3 MAL.",
+  ENE: "Energia (Mana): usada para magias e feitiços. Cada Artefato de Energia equivale a 3 ENE; a Raça também define um valor.",
+  TDP: "Taxa de Proteção: indica quanto dano o personagem consegue absorver. É definida pela Raça, Arquétipo, armaduras, vestimentas, habilidades e feitiços.",
+  PDM: "Pontos de Melhoria: experiência obtida durante a aventura e usada para evoluir o personagem de nível.",
+};
+
+const COMBAT_EXPLANATIONS = {
+  HDC: "Habilidade de Combate: representa a aptidão para o combate e melhora as condições de luta, incluindo a chance de evitar ataques e agir primeiro. É definida pela Raça, Arquétipo, armaduras, vestimentas, habilidades e feitiços.",
+  ND: "Nível de Dificuldade: escala a dificuldade de uma tarefa ou o perigo de um inimigo. Para inimigos, a Margem de Sucesso é calculada como 1D6 + (ND × 3).",
+};
+
+const ACTION_EXPLANATIONS = {
+  attack: "Ataque: 2D6 + VIG + MOD contra a MS do inimigo. Uma tentativa de ataque por turno. Graus: 12–14 concede um Ponto Vital extra (1D6) e outro SDL; 15–17 triplica o dano; 18+ faz o alvo perder o próximo turno.",
+  autodefense: "Autodefesa: 2D6 + DES + MOD contra a MS do inimigo; escolha Esquiva, Defesa ou Fuga. Graus: 12–14 concede 1D6 no próximo DDC; 15–17 concede +2D6 de TDP temporário; 18+ concede um ataque extra no próximo turno.",
+  help: "Ajuda: 2D6 + IND + MOD contra uma MS aleatória. Escolha proteção, cura (1D6, Kit e AC) ou apoio (−1 ND). Graus: 12–14 concede Kit Rápido de cura (1D6); 15–17 concede +2D6 de dano final ao aliado; 18+ concede 1D6 de redução do próximo dano do aliado.",
+  perception: "Percepção: 2D6 + COG + MOD contra MS específica. Interpreta visão, audição, olfato, tato e paladar.",
+  conversation: "Conversação: 2D6 + INT + MOD contra MS específica. Usa diálogo, charme, persuasão, intimidação ou malandragem.",
+  luck: "Sorte: 2D6 + SOR + MOD. Use quando o Mestre pedir um teste de Sorte.",
+  keenSense: "Sentido Apurado: 2D6 + SOR + MOD contra o grau bonificador. Custa SAN e pode causar mania, fobia ou trauma. MAN 12: fato visual oculto; FOB 15: fato audível oculto; TRA 18: todos os fatos sensoriais ocultos.",
+  manipulation: "Manipulação: 2D6 + SOR + MOD contra o grau bonificador. Custa SAN e pode causar mania, fobia ou trauma. MAN 18: informação sobre o passado; FOB 12: dica específica; TRA 15: informação secreta.",
+  union: "União (ação coletiva): 2D6 + INT + MOD contra MS aleatória. Aliados atacam juntos. 2 jogadores reduzem ND do inimigo em 1; 3 reduzem em 2; 4 ou mais reduzem em 3.",
+  critical: "Ataque Crítico (ação coletiva): 2D6 + INT contra MS aleatória. Com 2 jogadores, dano ×2; com 3, ×3; com 4 ou mais, ×4.",
+};
+
 const VISIBLE_FIELDS = [
   ["name", "Nome do Personagem"],
   ["playerName", "Jogador responsável"],
@@ -138,7 +188,7 @@ const EDIT_GROUPS = [
 const DEFAULT_SETTINGS = { playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
-  schemaVersion: 1,
+  schemaVersion: 2,
   name,
   playerName: "",
   archetype: "",
@@ -159,7 +209,7 @@ const blankSheet = (name = "") => ({
   abilities: [],
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
-  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "TDP", "PDM"],
+  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "TDP", "PDM", "level"],
 });
 
 let runtime = {
@@ -172,7 +222,7 @@ let runtime = {
   record: null,
   selectedItemId: "",
   sheet: blankSheet(),
-  target: "12",
+  target: "",
   targetDice: "1",
   targetModifier: "0",
   settings: structuredClone(DEFAULT_SETTINGS),
@@ -185,6 +235,8 @@ let runtime = {
   cardMode: false,
   backgroundMode: false,
   tokenInfoMode: false,
+  rollToastMode: false,
+  rollToastPayload: null,
   hoverTimer: 0,
   hoverCloseTimer: 0,
   hoverTargetId: "",
@@ -194,7 +246,7 @@ let runtime = {
   localMode: true,
   dirtyTimer: 0,
   rolls: [],
-  combatState: { round: 0, currentIndex: 0, order: [], log: [], history: [] },
+  combatState: { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null },
   historyRollIds: new Set(),
   combatBusy: false,
   combatActorId: "",
@@ -204,6 +256,9 @@ let runtime = {
   openTab: "sheet",
   sheetSection: "data",
   notice: "",
+  msDraftSources: {},
+  rollToastIndex: 0,
+  activeRollContext: null,
   startupStep: "preparando a extensão",
 };
 
@@ -252,13 +307,13 @@ function normalizeSheet(sheet = {}) {
   const storedVisibility = Array.isArray(sheet.visible)
     ? sheet.visible.filter((key) => key !== "PDA" && key !== "PDS")
     : base.visible;
-  const migratedVisibility = Number(sheet.schemaVersion) >= 1
+  const migratedVisibility = Number(sheet.schemaVersion) >= 2
     ? storedVisibility
-    : [...new Set([...storedVisibility, "HDC", "ND", "TDP", "PDM"])];
+    : [...new Set([...storedVisibility, "HDC", "ND", "TDP", "PDM", "level"])];
   const normalized = {
     ...base,
     ...sheet,
-    schemaVersion: 1,
+    schemaVersion: 2,
     actorType: Object.prototype.hasOwnProperty.call(sheet, "actorType") ? sheet.actorType : "player",
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
@@ -354,7 +409,137 @@ function localSectionAttributes(section) {
 
 function localHideButton(section) {
   if (isLocallyHidden(section)) return "";
-  return `<button type="button" class="local-hide-button" data-local-hide="${htmlEscape(section)}" title="Ocultar somente na sua visualização">Ocultar para mim</button>`;
+  return `<button type="button" class="local-hide-button eye-toggle" data-local-hide="${htmlEscape(section)}" title="Ocultar ${htmlEscape(LOCAL_SECTION_LABELS[section] || "seção")} somente para você" aria-label="Ocultar ${htmlEscape(LOCAL_SECTION_LABELS[section] || "seção")} somente para você"><img src="./Oculto.svg" alt="" /></button>`;
+}
+
+function restoreEyeIcon() {
+  return `<img src="./Visivel.svg" alt="" />`;
+}
+
+function tooltipAttributes(text) {
+  const escaped = htmlEscape(text);
+  return `class="help-tooltip" data-tooltip="${escaped}" tabindex="0"`;
+}
+
+function showInlineNotice(message) {
+  runtime.notice = message;
+  const existing = document.querySelector(".notice");
+  if (existing) {
+    existing.textContent = message;
+    return;
+  }
+  const notice = document.createElement("p");
+  notice.className = "notice";
+  notice.textContent = message;
+  const search = document.querySelector(".quick-search");
+  if (search) search.insertAdjacentElement("afterend", notice);
+  else app.prepend(notice);
+}
+
+function renderMsPanel() {
+  const values = (runtime.combatState.msValues || []).filter((entry) => Number.isFinite(Number(entry?.value)));
+  const isGM = !runtime.inOwlbear || runtime.role === "GM";
+  if (isGM) {
+    const count = Math.max(1, Math.min(3, Number(runtime.combatState.msCount) || values.length || 1));
+    const rows = [0, 1, 2].map((index) => {
+      const saved = values[index];
+      return `<div class="ms-draft-row" data-ms-row="${index}" ${index >= count ? "hidden" : ""}><strong>MS ${index + 1}</strong><label class="field"><span>Valor (digite ou role)</span><input type="number" data-ms-value="${index}" value="${htmlEscape(saved?.value ?? "")}" /></label><label class="field"><span>Dados para sortear</span><select data-ms-dice="${index}">${[1,2,3,4,5,6].map((dice) => `<option value="${dice}">${dice}D6</option>`).join("")}</select></label><button class="button secondary" type="button" data-roll-ms="${index}">Rolar MS ${index + 1}</button></div>`;
+    }).join("");
+    return `<div class="ms-manager"><div class="section-heading"><div><span class="section-kicker">MESTRE</span><h3>Definir Margens de Sucesso</h3></div><label class="field ms-count-field"><span>Quantidade</span><select id="ms-count">${[1,2,3].map((amount) => `<option value="${amount}" ${amount === count ? "selected" : ""}>${amount} MS</option>`).join("")}</select></label></div><p class="subtle">Defina de 1 a 3 MS digitando um valor ou rolando dados. Os jogadores só poderão fazer testes depois que você salvar pelo menos uma MS.</p><div class="ms-draft-list">${rows}</div><div class="combat-controls"><button class="button primary" id="save-ms-values">Publicar MS para a mesa</button><button class="button secondary" id="clear-ms-values" ${values.length ? "" : "disabled"}>Limpar MS</button></div></div>`;
+  }
+  if (!values.length) return `<div class="ms-locked"><strong>Aguardando o Mestre</strong><p>Os testes ficam liberados quando o Mestre publicar pelo menos uma Margem de Sucesso.</p></div>`;
+  const activeIndex = Math.min(values.length - 1, Math.max(0, Number(runtime.targetMsIndex) || 0));
+  runtime.targetMsIndex = activeIndex;
+  runtime.target = String(values[activeIndex].value);
+  return `<div class="ms-player-picker"><label class="field"><span>Margem de Sucesso definida pelo Mestre</span><select id="target-ms">${values.map((entry, index) => `<option value="${index}" ${index === activeIndex ? "selected" : ""}>${htmlEscape(entry.label || `MS ${index + 1}`)} · ${htmlEscape(entry.value)}${entry.formula ? ` (${htmlEscape(entry.formula)})` : ""}</option>`).join("")}</select></label><p class="subtle">Seus testes serão comparados com a MS escolhida acima.</p></div>`;
+}
+
+function renderCustomRollPanel() {
+  const config = runtime.combatState.customRollConfig;
+  const canConfigure = !runtime.inOwlbear || runtime.role === "GM";
+  const controls = canConfigure
+    ? `<div class="custom-roll-config"><label class="field"><span>Nome da ação</span><input id="custom-roll-name" value="${htmlEscape(config?.name || "Rolamento Personalizado")}" maxlength="60" /></label><label class="field"><span>Dados</span><select id="custom-roll-dice">${[1,2,3,4,5,6].map((amount) => `<option value="${amount}" ${Number(config?.dice || 2) === amount ? "selected" : ""}>${amount}D6</option>`).join("")}</select></label><label class="field"><span>Atributo</span><select id="custom-roll-attribute">${ATTRIBUTES.map(([key, label]) => `<option value="${key}" ${String(config?.attribute || "VIG") === key ? "selected" : ""}>${key} · ${label}</option>`).join("")}</select></label><label class="field"><span>Modificador (MOD)</span><input id="custom-roll-mod" type="number" value="${htmlEscape(config?.modifier ?? 0)}" /></label><button type="button" class="button secondary" id="save-custom-roll">Salvar configuração</button></div>`
+    : `<p class="subtle">O Mestre ainda não configurou este rolamento.</p>`;
+  const action = config
+    ? `<button type="button" class="button primary custom-roll-button" id="perform-custom-roll" ${runtime.inOwlbear && runtime.role !== "GM" && !getPublishedMs().length ? "disabled" : ""}>Rolar ${htmlEscape(config.name || "Rolamento Personalizado")} · ${htmlEscape(config.dice || 2)}D6 + ${htmlEscape(config.attribute || "VIG")} ${Number(config.modifier) >= 0 ? "+" : "−"} ${Math.abs(Number(config.modifier) || 0)}</button>`
+    : "";
+  return `<section class="custom-roll-panel"><div class="section-heading"><div><span class="section-kicker">TESTE LIVRE</span><h3>Rolamento Personalizado</h3></div></div>${controls}${action}</section>`;
+}
+
+function getPublishedMs() {
+  return (runtime.combatState.msValues || []).filter((entry) => Number.isFinite(Number(entry?.value)));
+}
+
+function rollOutcome(roll) {
+  if (roll?.rollType === "damage") return "DANO ROLADO";
+  if (roll?.isTargetRoll || roll?.rollType === "ms") return "MARGEM DEFINIDA";
+  if (roll?.target === undefined || roll?.target === null || roll?.target === "") return "ROLAGEM";
+  const target = Number(roll.target);
+  if (Number(roll.total) === target) return "EMPATE · atingiu o mínimo";
+  return Number(roll.total) > target ? "SUCESSO" : "FRACASSO";
+}
+
+function rollToastMarkup(roll) {
+  const dice = Array.isArray(roll?.dice) ? roll.dice : [roll?.die1, roll?.die2].filter((value) => value !== undefined);
+  const formula = roll?.formula || (roll?.rollType === "damage"
+    ? `${roll.action || "Dano"}: ${roll.detail || ""}`
+    : `${roll.action || "Rolagem"}${dice.length ? ` · ${dice.length}D6 (${dice.join(" + ")})` : ""}${roll.attributeName ? ` + ${roll.attributeName} ${roll.attributeValue || 0}` : ""}${Number(roll.modifier) ? ` ${Number(roll.modifier) > 0 ? "+" : "−"} MOD ${Math.abs(Number(roll.modifier))}` : ""}`);
+  const target = roll?.target !== undefined && roll?.target !== null && roll?.target !== "" ? `MS ${htmlEscape(roll.target)}` : roll?.targetLabel ? htmlEscape(roll.targetLabel) : "";
+  const detail = roll?.finalDamage !== undefined ? `Dano final aplicado: ${htmlEscape(roll.finalDamage)}` : "";
+  return `<article class="shared-roll-toast"><div class="shared-roll-toast-top"><span>${htmlEscape(roll.playerName || "Mestre")} · ${htmlEscape(roll.characterName || "Personagem")}</span><strong>${htmlEscape(rollOutcome(roll))}</strong></div><h2>${htmlEscape(roll.action || "Rolagem")}: ${htmlEscape(roll.total ?? "—")}${target ? ` <small>vs ${target}</small>` : ""}</h2><p>${htmlEscape(formula)}${detail ? ` · ${detail}` : ""}</p></article>`;
+}
+
+function showRollToast(roll) {
+  if (!document.body || runtime.backgroundMode || runtime.rollToastMode) return;
+  let container = document.querySelector("#shared-roll-toasts");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "shared-roll-toasts";
+    container.className = "shared-roll-toasts";
+    document.body.append(container);
+  }
+  const toast = document.createElement("div");
+  toast.innerHTML = rollToastMarkup(roll);
+  const toastNode = toast.firstElementChild;
+  container.append(toastNode);
+  window.setTimeout(() => toastNode.remove(), 5000);
+}
+
+async function publishRollToast(roll) {
+  const payload = {
+    ...roll,
+    messageType: "roll-toast",
+    rollId: roll.rollId || globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+  };
+  showRollToast(payload);
+  if (runtime.inOwlbear) {
+    try { await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, payload, { destination: "REMOTE" }); }
+    catch (error) { console.warn("Não foi possível compartilhar o aviso da rolagem", error); }
+  }
+}
+
+async function openBackgroundRollToast(roll, publicBase) {
+  const id = `${EXTENSION_ID}/roll-toast/${roll.rollId || Date.now()}`;
+  const params = new URLSearchParams({ mode: "roll-toast", popoverId: id, payload: JSON.stringify(roll) });
+  try {
+    const viewportWidth = await OBR.viewport.getWidth();
+    const slot = runtime.rollToastIndex++ % 4;
+    const position = await OBR.viewport.transformPoint({ x: viewportWidth / 2, y: 34 + slot * 120 });
+    await OBR.popover.open({
+      id,
+      url: new URL(`index.html?${params.toString()}`, publicBase).href,
+      width: 440,
+      height: 116,
+      anchorPosition: { left: position.x, top: position.y },
+      anchorReference: "POSITION",
+      anchorOrigin: { horizontal: "CENTER", vertical: "TOP" },
+      transformOrigin: { horizontal: "CENTER", vertical: "TOP" },
+      hidePaper: true,
+      marginThreshold: 12,
+    });
+  } catch (error) {
+    console.warn("Não foi possível exibir o aviso compartilhado de rolagem", error);
+  }
 }
 
 function localSectionIsCollapsed(section, defaultCollapsed = false) {
@@ -373,7 +558,7 @@ function cardSection(section, title, content, { defaultCollapsed = false } = {})
 function renderLocalViewControls() {
   const hiddenSections = runtime.localView.hidden;
   const hiddenMarkup = hiddenSections.length
-    ? hiddenSections.map((section) => `<button type="button" class="local-restore-button" data-local-restore="${htmlEscape(section)}">Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)}</button>`).join("")
+    ? hiddenSections.map((section) => `<button type="button" class="local-restore-button eye-toggle" data-local-restore="${htmlEscape(section)}" title="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente" aria-label="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente">${restoreEyeIcon()}</button>`).join("")
     : `<span class="subtle">Você ainda não ocultou nenhuma seção.</span>`;
   return `<details class="local-view-controls"><summary>Minha visualização · ${hiddenSections.length} oculta(s)</summary><div class="local-view-options">${hiddenMarkup}</div></details>`;
 }
@@ -435,7 +620,6 @@ async function setupHoverInspector(publicBase) {
       const target = event.target;
       if (!target || target.layer !== "CHARACTER") {
         cancelHoverTimer();
-        void closeHoverPopover();
         return;
       }
       runtime.hoverPosition = event.pointerPosition;
@@ -449,17 +633,24 @@ async function setupHoverInspector(publicBase) {
         const id = `${HOVER_TOOL_ID}/popover/${runtime.playerId || "local"}`;
         runtime.hoverPopoverId = id;
         const params = new URLSearchParams({ mode: "token-info", itemId: targetId });
-        await OBR.popover.open({
-          id,
-          url: new URL(`index.html?${params.toString()}`, publicBase).href,
-          width: 340,
-          height: 300,
-          anchorPosition: { left: runtime.hoverPosition.x, top: runtime.hoverPosition.y },
-          anchorReference: "POSITION",
-          anchorOrigin: { horizontal: "RIGHT", vertical: "CENTER" },
-          transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
-          marginThreshold: 12,
-        });
+        try {
+          const screenPosition = await OBR.viewport.transformPoint(runtime.hoverPosition);
+          await OBR.popover.open({
+            id,
+            url: new URL(`index.html?${params.toString()}`, publicBase).href,
+            width: 340,
+            height: 300,
+            anchorPosition: { left: screenPosition.x, top: screenPosition.y },
+            anchorReference: "POSITION",
+            anchorOrigin: { horizontal: "RIGHT", vertical: "CENTER" },
+            transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
+            disableClickAway: true,
+            marginThreshold: 12,
+          });
+        } catch (error) {
+          runtime.hoverPopoverId = "";
+          console.warn("Não foi possível abrir o inspetor do token", error);
+        }
       }, 3000);
     },
     onDeactivate() {
@@ -617,9 +808,10 @@ function canEditField(group, record = activeRecord()) {
 }
 
 function inputField(label, name, value, options = {}) {
-  const { type = "text", step, min, max, className = "", editGroup = "identity", disabled = false } = options;
+  const { type = "text", step, min, max, className = "", editGroup = "identity", disabled = false, tooltip = "" } = options;
   const numeric = type === "number" ? "inputmode=\"decimal\"" : "";
-  return `<label class="field ${className}"><span>${label}</span><input data-field="${name}" data-edit-group="${editGroup}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} ${disabled || !canEditField(editGroup) ? "disabled" : ""} /></label>`;
+  const tooltipAttrs = tooltip ? tooltipAttributes(tooltip).replace('class="help-tooltip" ', "") : "";
+  return `<label class="field ${className}${tooltip ? " help-tooltip" : ""}" ${tooltipAttrs}><span>${label}</span><input data-field="${name}" data-edit-group="${editGroup}" type="${type}" value="${htmlEscape(value)}" ${step ? `step="${step}"` : ""} ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""} ${numeric} ${disabled || !canEditField(editGroup) ? "disabled" : ""} /></label>`;
 }
 
 function playerOptions(record) {
@@ -811,16 +1003,16 @@ function getCardStats(sheet, visibleOnly = false) {
   const show = (key) => !visibleOnly || visible.has(key);
   const sections = [];
   if (sheet.actorType !== "enemy" && show("attributes")) {
-    const content = `<div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div>`;
+    const content = `<div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("attributes", "Atributos", content));
   }
   const resourceSections = RESOURCES.filter(([key]) => key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
-    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
+    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("resources", "Recursos", content));
   }
   if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
-    sections.push(cardSection("conditions", "Condições", `<div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
+    sections.push(cardSection("conditions", "Condições", `<div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição.")}" tabindex="0" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição."}`)}">${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
   }
   const psychology = [
     ["mania", "Mania", sheet.psychology?.mania],
@@ -865,19 +1057,22 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const displayName = show("name") ? sheet.name || item?.name || "Sem nome" : "Ficha";
   const archetype = show("archetype") ? sheet.archetype : "";
   const playerName = show("playerName") ? sheet.playerName || record?.ownerName || "" : "";
-  const tags = [
-    show("race") && sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : "",
-    show("level") && sheet.level ? `<span class="chip">Nível ${htmlEscape(sheet.level)}</span>` : "",
-  ].filter(Boolean).join("");
+  const tags = [show("race") && sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : ""].filter(Boolean).join("");
   const highlightStats = [
+    ["VIT", "VIT", "Vitalidade", sheet.resources?.VIT],
+    ...(sheet.actorType === "enemy" ? [] : [["SAN", "SAN", "Sanidade", sheet.resources?.SAN]]),
     sheet.actorType === "enemy"
       ? ["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd]
       : ["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc],
     ["TDP", "TDP", "Taxa de Proteção", sheet.resources?.TDP],
     ...(sheet.actorType === "enemy" ? [] : [["PDM", "PDM", "Pontos de Melhoria", sheet.resources?.PDM]]),
+    ["level", "NÍVEL", "Nível", sheet.level],
   ].filter(([key]) => show(key));
   const highlightMarkup = highlightStats.length
-    ? `<div class="card-highlight-stats" aria-label="Destaques da ficha">${highlightStats.map(([_key, shortLabel, label, value]) => `<div class="card-highlight-stat"><span>${shortLabel}</span><strong>${htmlEscape(value || "—")}</strong><small>${label}</small></div>`).join("")}</div>`
+    ? `<div class="card-highlight-stats" aria-label="Destaques da ficha">${highlightStats.map(([key, shortLabel, label, value]) => {
+      const explanation = COMBAT_EXPLANATIONS[key] || RESOURCE_EXPLANATIONS[key];
+      return `<div class="card-highlight-stat${explanation ? " help-tooltip" : ""}" ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : `title="${htmlEscape(label)}"`}><span>${shortLabel}</span><strong>${htmlEscape(value === "" || value === undefined || value === null ? "—" : value)}</strong><small>${label}</small></div>`;
+    }).join("")}</div>`
     : "";
   const identityContent = `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header></div>${tags ? `<div class="card-tags">${tags}</div>` : ""}`;
   return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
@@ -907,6 +1102,10 @@ function renderCard() {
 
 function render() {
   if (runtime.backgroundMode) { app.innerHTML = ""; return; }
+  if (runtime.rollToastMode) {
+    app.innerHTML = `<div class="roll-toast-window">${rollToastMarkup(runtime.rollToastPayload || {})}</div>`;
+    return;
+  }
   if (runtime.tokenInfoMode) { renderTokenInfo(); return; }
   if (runtime.cardMode || new URLSearchParams(window.location.search).get("mode") === "card") {
     renderCard();
@@ -992,18 +1191,18 @@ function render() {
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
         ${localPanelControls("sheet-data")}
         <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
-        <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, className: "highlight-input", editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" }) : ""}</div>
+         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" }) : ""}${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
-        <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
+         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
         ${isEnemy ? `<p class="subtle">A MS usada contra este Inimigo é rolada como 1D6 + (ND × 3).</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
         ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea><p class="subtle">A perda de SAN é aplicada quando o ataque acerta. O dano usa o SDL e o TDP do alvo.</p></label>` : ""}
-        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", editGroup: "attributes" })).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
+        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
-        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources" })).join("")}</div>
+        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
         <div class="section-heading"><div><span class="section-kicker">ESTADO</span><h2>Condições</h2></div></div>
-        <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
+        <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip condition-tooltip" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition])}" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition]}`)}"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
         <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
         <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
         ${permissionPanel}
@@ -1052,10 +1251,10 @@ function render() {
       </section>
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
-        <div class="target-roll-panel"><label class="field"><span>Margem de Sucesso (MS) / alvo</span><input id="target" type="number" value="${htmlEscape(runtime.target)}" /></label><label class="field"><span>Dados da MS</span><select id="target-dice">${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(count) === String(runtime.targetDice) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label><label class="field"><span>Modificador (MOD) da MS</span><input id="target-modifier" type="number" value="${htmlEscape(runtime.targetModifier)}" /></label><button class="button secondary" id="roll-target">Rolar Margem de Sucesso</button></div>
-        <p class="subtle">Sorteie a Margem de Sucesso (MS) com 1D6 a 6D6 + Modificador (MOD), ou digite um valor. Cada ação rola 2D6 + atributo + seu modificador específico.</p>
-        <div class="roll-modifier-grid">${ACTIONS.map((action) => inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })).join("")}</div>
-        <div class="roll-grid">${ACTIONS.map((action, index) => `<button class="roll-button" data-roll="${index}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>`).join("")}</div>
+        ${renderMsPanel()}
+        <p class="subtle">Cada ação usa 2D6 + atributo + MOD. Passe o cursor sobre uma ação para consultar a regra. O botão MOD abre o modificador daquela ação.</p>
+        <div class="roll-grid">${ACTIONS.map((action, index) => `<div class="roll-action-card"><button class="roll-button" data-roll="${index}" data-tooltip="${htmlEscape(ACTION_EXPLANATIONS[action.key])}" aria-label="${htmlEscape(`${action.name}. ${ACTION_EXPLANATIONS[action.key]}`)}"><span class="roll-icon">2D6</span><span><strong>${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button><button class="roll-mod-toggle" type="button" data-mod-toggle="${action.key}" aria-expanded="false" title="Abrir modificador de ${action.name}">MOD</button><div class="roll-mod-editor" data-mod-editor="${action.key}" hidden>${inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })}</div></div>`).join("")}</div>
+        ${renderCustomRollPanel()}
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar recentes</button></div>
         <p class="subtle">A lista recomeça após 20 rolagens. Todas continuam disponíveis no Histórico.</p>
         <div class="roll-results" id="roll-results">${renderRollList()}</div>
@@ -1066,7 +1265,7 @@ function render() {
         <div class="combat-controls"><button class="button secondary" id="start-combat" ${runtime.role === "GM" ? "" : "disabled"}>Rolar iniciativa de todos</button><button class="button secondary" id="next-turn" ${runtime.role === "GM" ? "" : "disabled"}>Encerrar turno / próxima rodada</button></div>
         ${runtime.role !== "GM" ? `<p class="subtle">O mestre controla a iniciativa e avança os turnos. Ações individuais podem ser roladas abaixo.</p>` : ""}
         <div class="section-heading"><div><span class="section-kicker">AÇÃO DO TURNO</span><h2>Resolver ação</h2></div><span class="tiny-note">${Number(currentTurnEntry?.actionsUsed) || 0}/${actorIsEnemy ? 1 : 2} ações usadas neste turno</span></div>
-        ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action">${actionOptions.map(({ value, label }) => `<option value="${value}" ${selectedAction === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>${combatActionFields}</div><div class="combat-controls"><button class="button primary" id="resolve-action">Rolar e resolver ação</button></div><p class="subtle">Ataque, Autodefesa, Ajuda e Habilidade gastam 1 ação. Feitiços gastam 2. Os custos em recursos são cobrados mesmo quando a rolagem falha.</p>`}
+        ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action">${actionOptions.map(({ value, label }) => `<option value="${value}" ${selectedAction === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>${combatActionFields}</div><div class="combat-controls"><button class="button primary" id="resolve-action" ${runtime.role === "GM" ? "" : "disabled"}>Rolar e resolver ação</button></div><p class="subtle">Ataque, Autodefesa, Ajuda e Habilidade gastam 1 ação. Feitiços gastam 2. Os custos são cobrados mesmo quando a rolagem falha.</p>${runtime.role !== "GM" ? `<p class="readonly-note">A resolução automática fica com o Mestre. Jogadores fazem testes na aba Rolagem Animadversio depois que a MS for publicada.</p>` : ""}`}
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Registro do combate</h2></div><button class="text-button" id="clear-combat-log">Limpar registro</button></div>
         <p class="subtle">O registro recomeça após 20 entradas. Limpar esta lista não apaga o Histórico.</p>
         <div class="combat-log">${renderCombatLog()}</div>
@@ -1081,7 +1280,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.4</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.5</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -1295,10 +1494,77 @@ function bindEvents() {
     scheduleSave();
   }));
 
-  document.querySelector("#target")?.addEventListener("input", (event) => { runtime.target = event.target.value; });
-  document.querySelector("#target-dice")?.addEventListener("change", (event) => { runtime.targetDice = event.target.value; });
-  document.querySelector("#target-modifier")?.addEventListener("input", (event) => { runtime.targetModifier = event.target.value; });
-  document.querySelector("#roll-target")?.addEventListener("click", performTargetRoll);
+  document.querySelector("#ms-count")?.addEventListener("change", (event) => {
+    const count = Math.max(1, Math.min(3, Number(event.target.value) || 1));
+    document.querySelectorAll("[data-ms-row]").forEach((row) => { row.hidden = Number(row.dataset.msRow) >= count; });
+  });
+  document.querySelectorAll("[data-ms-value]").forEach((input) => input.addEventListener("input", () => { delete runtime.msDraftSources[input.dataset.msValue]; }));
+  document.querySelectorAll("[data-roll-ms]").forEach((button) => button.addEventListener("click", () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const index = Number(button.dataset.rollMs);
+    const count = Number(document.querySelector(`[data-ms-dice="${index}"]`)?.value) || 1;
+    const dice = rollDice(count);
+    const input = document.querySelector(`[data-ms-value="${index}"]`);
+    if (input) input.value = String(dice.total);
+    runtime.msDraftSources[index] = { dice: dice.dice, formula: `${count}D6 (${dice.dice.join(" + ")})` };
+    void publishRollToast({ rollType: "ms", isTargetRoll: true, action: `Sorteio para MS ${index + 1}`, characterName: "Mesa", playerName: runtime.playerName, dice: dice.dice, total: dice.total, formula: `MS ${index + 1}: ${count}D6 (${dice.dice.join(" + ")}) = ${dice.total}` });
+  }));
+  document.querySelector("#save-ms-values")?.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const count = Math.max(1, Math.min(3, Number(document.querySelector("#ms-count")?.value) || 1));
+    const values = [];
+    for (let index = 0; index < count; index += 1) {
+      const inputValue = document.querySelector(`[data-ms-value="${index}"]`)?.value?.trim() || "";
+      const value = Number(inputValue);
+      if (!inputValue || !Number.isFinite(value)) {
+        showInlineNotice(`Informe ou role o valor da MS ${index + 1} antes de publicar.`);
+        return;
+      }
+      const source = runtime.msDraftSources[index];
+      values.push({ label: `MS ${index + 1}`, value, formula: source?.formula || "Valor informado pelo Mestre", dice: source?.dice || [] });
+    }
+    const state = await readCombatState();
+    state.msCount = count;
+    state.msValues = values;
+    runtime.targetMsIndex = 0;
+    runtime.target = String(values[0]?.value ?? "");
+    values.forEach((entry) => combatLog(state, `${runtime.playerName} definiu ${entry.label} = ${entry.value} (${entry.formula}).`));
+    runtime.notice = `A mesa recebeu ${count} Margem(ns) de Sucesso. Os jogadores já podem rolar na aba Rolagem Animadversio.`;
+    await writeCombatState(state);
+    for (const entry of values) {
+      await publishRollToast({ rollType: "ms", isTargetRoll: true, action: `${entry.label} publicada`, characterName: "Mesa", playerName: runtime.playerName, dice: entry.dice, total: Number(entry.value), formula: `${entry.label}: ${entry.formula} = ${entry.value}` });
+    }
+  });
+  document.querySelector("#clear-ms-values")?.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const state = await readCombatState();
+    state.msValues = [];
+    runtime.msDraftSources = {};
+    runtime.target = "";
+    combatLog(state, `${runtime.playerName} removeu as Margens de Sucesso ativas.`);
+    runtime.notice = "As rolagens dos jogadores estão bloqueadas até o Mestre publicar outra MS.";
+    await writeCombatState(state);
+  });
+  document.querySelector("#target-ms")?.addEventListener("change", (event) => {
+    runtime.targetMsIndex = Number(event.target.value) || 0;
+    const selected = getPublishedMs()[runtime.targetMsIndex];
+    runtime.target = selected ? String(selected.value) : "";
+  });
+  document.querySelector("#save-custom-roll")?.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const config = {
+      name: document.querySelector("#custom-roll-name")?.value.trim() || "Rolamento Personalizado",
+      dice: Math.max(1, Math.min(6, Number(document.querySelector("#custom-roll-dice")?.value) || 2)),
+      attribute: ATTRIBUTES.some(([key]) => key === document.querySelector("#custom-roll-attribute")?.value) ? document.querySelector("#custom-roll-attribute").value : "VIG",
+      modifier: Number(document.querySelector("#custom-roll-mod")?.value) || 0,
+    };
+    const state = await readCombatState();
+    state.customRollConfig = config;
+    combatLog(state, `${runtime.playerName} configurou ${config.name}: ${config.dice}D6 + ${config.attribute} + MOD ${config.modifier}.`);
+    runtime.notice = "Rolamento Personalizado salvo e compartilhado com a mesa.";
+    await writeCombatState(state);
+  });
+  document.querySelector("#perform-custom-roll")?.addEventListener("click", performCustomRoll);
   document.querySelectorAll("[data-player-edit]").forEach((input) => input.addEventListener("change", async () => {
     if (runtime.role !== "GM") return;
     const key = input.dataset.playerEdit;
@@ -1332,6 +1598,14 @@ function bindEvents() {
     render();
   });
   document.querySelector("#link-character")?.addEventListener("click", linkSelectedCharacter);
+  document.querySelectorAll("[data-mod-toggle]").forEach((button) => button.addEventListener("click", () => {
+    const key = button.dataset.modToggle;
+    const editor = document.querySelector(`[data-mod-editor="${key}"]`);
+    if (!editor) return;
+    editor.hidden = !editor.hidden;
+    button.setAttribute("aria-expanded", String(!editor.hidden));
+    if (!editor.hidden) editor.querySelector("input")?.focus();
+  }));
   document.querySelectorAll("[data-roll]").forEach((button) => button.addEventListener("click", () => performRoll(Number(button.dataset.roll))));
   document.querySelector("#clear-rolls")?.addEventListener("click", () => { runtime.rolls = []; render(); });
   document.querySelector("#clear-combat-log")?.addEventListener("click", async () => {
@@ -1699,11 +1973,12 @@ function rollDice(count, sides = 6) {
   return { dice, total: dice.reduce((sum, die) => sum + die, 0) };
 }
 
-function rollDamageExpression(expression) {
+function rollDamageExpression(expression, context = {}) {
   const normalized = String(expression || "1D6").replace(/\s+/g, "").toUpperCase();
   const parts = normalized.match(/[+-]?[^+-]+/g) || [];
   let total = 0;
   const detail = [];
+  const rolledDice = [];
   for (const part of parts) {
     const sign = part.startsWith("-") ? -1 : 1;
     const term = part.replace(/^[+-]/, "");
@@ -1712,7 +1987,8 @@ function rollDamageExpression(expression) {
       const count = Number(dice[1] || 1);
       const rolled = rollDice(count, Number(dice[2]));
       total += sign * rolled.total;
-      detail.push(`${sign < 0 ? "-" : ""}${rolled.dice.join("+")}`);
+      rolledDice.push(...rolled.dice);
+      detail.push(`${sign < 0 ? "-" : ""}${count}D${dice[2]} (${rolled.dice.join("+")})`);
     } else if (/^\d+(\.\d+)?$/.test(term)) {
       total += sign * Number(term);
       detail.push(`${sign < 0 ? "-" : "+"}${term}`);
@@ -1720,13 +1996,24 @@ function rollDamageExpression(expression) {
       throw new Error(`Dano inválido: “${expression}”. Use, por exemplo, 1D6+9.`);
     }
   }
-  return { total, detail: detail.join(" ") };
+  const result = { total, detail: detail.join(" "), dice: rolledDice };
+  const rollContext = { ...(runtime.activeRollContext || {}), ...context };
+  void publishRollToast({
+    rollType: "damage",
+    action: rollContext.action || "Rolagem de dano",
+    playerName: rollContext.playerName || runtime.playerName,
+    characterName: rollContext.characterName || runtime.sheet.name || "Mesa",
+    targetLabel: rollContext.targetName ? `Alvo: ${rollContext.targetName}` : "Dano",
+    total,
+    detail: `${normalized} → ${detail.join(" ")}`,
+  });
+  return result;
 }
 
 async function readCombatState() {
   if (!runtime.inOwlbear) return runtime.combatState;
   const metadata = await OBR.scene.getMetadata();
-  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], ...(metadata?.[COMBAT_KEY] || {}) };
+  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...(metadata?.[COMBAT_KEY] || {}) };
   return runtime.combatState;
 }
 
@@ -1871,6 +2158,11 @@ function actorName(combatant) {
 
 async function resolveCombatAction() {
   if (runtime.combatBusy) return;
+  if (runtime.inOwlbear && runtime.role !== "GM") {
+    runtime.notice = "O Mestre resolve as ações de combate. Faça seu teste na aba Rolagem Animadversio após a publicação da MS.";
+    render();
+    return;
+  }
   if (!claimDiceRoll()) return;
   runtime.combatBusy = true;
   try {
@@ -1882,6 +2174,7 @@ async function resolveCombatAction() {
     const target = combatants.find((entry) => entry.item.id === document.querySelector("#combat-target")?.value);
     const actionType = document.querySelector("#combat-action")?.value || "attack";
     if (!actor || !target) throw new Error("Escolha quem age e qual será o alvo.");
+    runtime.activeRollContext = { ...combatantIdentity(actor), targetName: actorName(target) };
     if (!state.order?.length) throw new Error("O mestre precisa rolar a iniciativa antes de começar as ações de combate.");
     if (state.order[state.currentIndex]?.itemId !== actor.item.id) throw new Error("Só o personagem que está no turno atual pode agir. O mestre pode avançar a ordem dos turnos.");
     if (runtime.role !== "GM" && (actor.sheet.actorType === "enemy" || actor.record.ownerPlayerId !== runtime.playerId)) throw new Error("Você só pode resolver ações do seu próprio personagem. O mestre controla inimigos e NPCs sem jogador vinculado.");
@@ -1938,6 +2231,7 @@ async function resolveCombatAction() {
     runtime.notice = error.message || "Não foi possível resolver esta ação.";
     render();
   } finally {
+    runtime.activeRollContext = null;
     runtime.combatBusy = false;
   }
 }
@@ -1948,7 +2242,18 @@ function rollEnemyMS(enemy) {
   const reduction = Number(enemy.sheet.combat.pendingND) || 0;
   const nd = Math.max(0, baseND - reduction);
   const die = randomD6();
-  return { die, nd, total: die + (nd * 3) };
+  const result = { die, nd, total: die + (nd * 3) };
+  void publishRollToast({
+    rollType: "ms",
+    isTargetRoll: true,
+    action: `MS de ${actorName(enemy)}`,
+    playerName: runtime.activeRollContext?.playerName || runtime.playerName,
+    characterName: actorName(enemy),
+    dice: [die],
+    total: result.total,
+    formula: `1D6 (${die}) + ND ${nd} × 3 = ${result.total}`,
+  });
+  return result;
 }
 
 function rollActionCheck(combatant, attribute, target, modifierKey) {
@@ -1956,7 +2261,28 @@ function rollActionCheck(combatant, attribute, target, modifierKey) {
   const attributeValue = Number(combatant.sheet.attributes[attribute]) || 0;
   const modifier = Number(combatant.sheet.modifiers?.[modifierKey]) || 0;
   const total = dice.total + attributeValue + modifier;
-  return { dice, attributeValue, modifier, total, target, success: total >= target };
+  const result = { dice, attributeValue, modifier, total, target, success: total >= target };
+  const identity = combatantIdentity(combatant);
+  void publishRollToast({
+    rollType: "test",
+    action: modifierKey === "attack" ? "Ataque" : modifierKey === "autodefense" ? "Autodefesa" : modifierKey === "help" ? "Ajuda" : "Teste de combate",
+    playerName: identity.playerName,
+    characterName: identity.characterName,
+    dice: dice.dice,
+    attributeName: attribute,
+    attributeValue,
+    modifier,
+    total,
+    target,
+  });
+  return result;
+}
+
+function combatantIdentity(combatant) {
+  return {
+    playerName: combatant?.record?.ownerName || combatant?.sheet?.playerName || (combatant?.sheet?.actorType === "enemy" ? runtime.playerName : "Jogador"),
+    characterName: actorName(combatant),
+  };
 }
 
 function modifierForAttribute(attribute) {
@@ -1966,6 +2292,7 @@ function modifierForAttribute(attribute) {
 function rollMSForAction(target, count = 1) {
   if (target?.sheet.actorType === "enemy") return rollEnemyMS(target);
   const dice = rollDice(Math.max(1, Math.min(6, Number(count) || 1)));
+  void publishRollToast({ rollType: "ms", isTargetRoll: true, action: "MS aleatória", playerName: runtime.activeRollContext?.playerName || runtime.playerName, characterName: runtime.activeRollContext?.characterName || "Mesa", dice: dice.dice, total: dice.total, formula: `${dice.dice.length}D6 (${dice.dice.join(" + ")}) = ${dice.total}` });
   return { die: null, nd: 0, total: dice.total, dice };
 }
 
@@ -2072,6 +2399,17 @@ function applyDamageToTarget(target, rawDamage, state, label = "Dano") {
   target.sheet.combat.pendingReduction = 0;
   if (target.sheet.resources.VIT !== "") target.sheet.resources.VIT = String(Math.max(0, Number(target.sheet.resources.VIT) - finalDamage));
   combatLog(state, `${label}: dano bruto ${Math.floor(rawDamage)} − TDP ${protection} = ${finalDamage}. VIT de ${actorName(target)}: ${target.sheet.resources.VIT || "—"}.`);
+  const context = runtime.activeRollContext || {};
+  void publishRollToast({
+    rollType: "damage",
+    action: `Dano final em ${actorName(target)}`,
+    playerName: context.playerName || runtime.playerName,
+    characterName: context.characterName || runtime.sheet.name || "Mesa",
+    targetLabel: `VIT ${target.sheet.resources.VIT || "—"}`,
+    total: finalDamage,
+    finalDamage,
+    formula: `${Math.floor(rawDamage)} de dano bruto − TDP ${protection} = ${finalDamage}`,
+  });
   return finalDamage;
 }
 
@@ -2343,55 +2681,38 @@ async function resolveHelp(actor, target, state) {
 }
 
 async function performRoll(actionIndex) {
-  if (!claimDiceRoll()) return;
   const action = ACTIONS[actionIndex];
-  const die1 = randomD6();
-  const die2 = randomD6();
-  const attributeValue = Number(runtime.sheet.attributes[action.attribute]) || 0;
+  if (!action) return;
   const modifier = Number(runtime.sheet.modifiers?.[action.key]) || 0;
-  const target = Number(runtime.target) || 0;
-  const total = die1 + die2 + attributeValue + modifier;
-  const roll = {
-    die1,
-    die2,
-    attributeValue,
-    attributeName: action.attribute,
-    modifier,
-    total,
-    target,
-    success: total >= target,
-    action: action.name,
-    characterName: runtime.sheet.name || "Personagem sem nome",
-    playerName: runtime.playerName,
-    time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
-    rollId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
-  };
-  addRecentRoll(roll);
-  await appendRollHistory(roll);
-  const resultNode = document.querySelector("#roll-results");
-  if (resultNode) resultNode.innerHTML = renderRollList();
-  if (runtime.inOwlbear) {
-    await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, roll, { destination: "REMOTE" });
-  }
+  await performConfiguredTest({ name: action.name, diceCount: 2, attribute: action.attribute, modifier, key: action.key });
 }
 
-async function performTargetRoll() {
+async function performCustomRoll() {
+  const config = runtime.combatState.customRollConfig;
+  if (!config) return;
+  await performConfiguredTest({ name: config.name || "Rolamento Personalizado", diceCount: config.dice, attribute: config.attribute, modifier: config.modifier, key: "custom" });
+}
+
+async function performConfiguredTest({ name, diceCount, attribute, modifier, key }) {
   if (!claimDiceRoll()) return;
-  const count = Math.max(1, Math.min(6, Number(runtime.targetDice) || 1));
+  const count = Math.max(1, Math.min(6, Number(diceCount) || 2));
   const dice = rollDice(count);
-  const modifier = Number(runtime.targetModifier) || 0;
-  const total = dice.total + modifier;
-  runtime.target = String(total);
-  const targetInput = document.querySelector("#target");
-  if (targetInput) targetInput.value = runtime.target;
+  const attributeValue = Number(runtime.sheet.attributes[attribute]) || 0;
+  const adjustedModifier = Number(modifier) || 0;
+  const targetEntry = getPublishedMs()[Math.min(getPublishedMs().length - 1, Math.max(0, Number(runtime.targetMsIndex) || 0))];
+  const target = targetEntry ? Number(targetEntry.value) : null;
+  const total = dice.total + attributeValue + adjustedModifier;
   const roll = {
     dice: dice.dice,
-    modifier,
+    attributeValue,
+    attributeName: attribute,
+    modifier: adjustedModifier,
     total,
-    isTargetRoll: true,
-    action: "Margem de Sucesso (MS) alvo",
-    characterName: runtime.sheet.name || "Mestre",
+    ...(target === null ? {} : { target, success: total >= target }),
+    action: name,
+    characterName: runtime.sheet.name || "Personagem sem nome",
     playerName: runtime.playerName,
+    rollType: "test",
     time: new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(new Date()),
     rollId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`,
   };
@@ -2399,11 +2720,21 @@ async function performTargetRoll() {
   await appendRollHistory(roll);
   const resultNode = document.querySelector("#roll-results");
   if (resultNode) resultNode.innerHTML = renderRollList();
-  if (runtime.inOwlbear) await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, roll, { destination: "REMOTE" });
+  await publishRollToast({ ...roll, formula: `${count}D6 (${dice.dice.join(" + ")}) + ${attribute} ${attributeValue} ${adjustedModifier >= 0 ? "+" : "−"} MOD ${Math.abs(adjustedModifier)} = ${total}` });
 }
 
 function claimDiceRoll() {
   if (!runtime.inOwlbear || runtime.role === "GM") return true;
+  if (runtime.openTab !== "rolls") {
+    runtime.notice = "Jogadores só podem fazer testes na aba Rolagem Animadversio.";
+    render();
+    return false;
+  }
+  if (!getPublishedMs().length) {
+    runtime.notice = "Aguarde o Mestre publicar a Margem de Sucesso antes de rolar.";
+    render();
+    return false;
+  }
   const now = Date.now();
   const cooldownKey = `${EXTENSION_ID}/roll-cooldown/${runtime.playerId || "player"}`;
   let lastRoll = Number(runtime.rollCooldownUntil) > 0 ? Number(runtime.rollCooldownUntil) - PLAYER_ROLL_COOLDOWN_MS : 0;
@@ -2414,7 +2745,7 @@ function claimDiceRoll() {
     render();
     return false;
   }
-  runtime.rollCooldownUntil = now + PLAYER_ROLL_COOLDOWN_MS;
+    runtime.rollCooldownUntil = now + PLAYER_ROLL_COOLDOWN_MS;
   try { localStorage.setItem(cooldownKey, String(now)); } catch { /* armazenamento indisponível */ }
   return true;
 }
@@ -2428,7 +2759,7 @@ async function appendRollHistory(roll) {
   const formula = roll.isTargetRoll
     ? `${diceFormula} ${modifier >= 0 ? "+" : "−"} Modificador (MOD) ${Math.abs(modifier)}`
     : `${diceFormula} + ${roll.attributeName || "Atributo"} ${Number(roll.attributeValue) || 0} ${modifier >= 0 ? "+" : "−"} Modificador (MOD) ${Math.abs(modifier)}`;
-  const outcome = roll.isTargetRoll ? "Margem de Sucesso (MS) sorteada" : `${roll.success ? "Sucesso" : "Falha"} contra MS ${roll.target}`;
+  const outcome = roll.isTargetRoll ? "Margem de Sucesso (MS) sorteada" : roll.target === undefined ? "Rolagem sem MS" : `${rollOutcome(roll)} contra MS ${roll.target}`;
   const message = `${roll.playerName || "Jogador"} · ${roll.characterName || "Personagem"} · ${roll.action || "Rolagem"}: ${formula} = ${roll.total}. ${outcome}.`;
   const state = await readCombatState();
   combatLog(state, message);
@@ -2441,6 +2772,7 @@ async function setupOwlbear() {
   runtime.cardMode = query.get("mode") === "card";
   runtime.backgroundMode = query.get("mode") === "background";
   runtime.tokenInfoMode = query.get("mode") === "token-info";
+  runtime.rollToastMode = query.get("mode") === "roll-toast";
   if (!OBR.isAvailable) {
     runtime.startupStep = "abrindo a prévia local";
     readLocalViewPreferences("local");
@@ -2458,8 +2790,20 @@ async function setupOwlbear() {
   readLocalViewPreferences(runtime.playerId);
   runtime.playerName = (await OBR.player.getName()) || "Jogador";
   const publicBase = new URL(import.meta.env.BASE_URL, window.location.href);
+  if (runtime.rollToastMode) {
+    runtime.popoverId = query.get("popoverId") || "";
+    try { runtime.rollToastPayload = JSON.parse(query.get("payload") || "{}"); }
+    catch { runtime.rollToastPayload = {}; }
+    render();
+    window.setTimeout(() => { if (runtime.popoverId) void OBR.popover.close(runtime.popoverId); }, 5000);
+    return;
+  }
   if (runtime.backgroundMode) {
-    await setupHoverInspector(publicBase);
+    OBR.broadcast.onMessage(BROADCAST_CHANNEL, ({ data }) => {
+      if (data?.messageType === "roll-toast" && Number.isFinite(Number(data.total))) void openBackgroundRollToast(data, publicBase);
+    });
+    try { await setupHoverInspector(publicBase); }
+    catch (error) { console.warn("Não foi possível registrar a ferramenta Examinar token", error); }
     runtime.startupStep = "ferramenta Examinar token registrada";
     render();
     return;
@@ -2483,7 +2827,7 @@ async function setupOwlbear() {
       : ["sheet", "inventory", "rolls", "combat", "history"].includes(requestedTab) ? requestedTab : "sheet";
   const sceneMetadata = await OBR.scene.getMetadata();
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
-  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], ...(sceneMetadata?.[COMBAT_KEY] || {}) };
+  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...(sceneMetadata?.[COMBAT_KEY] || {}) };
 
   const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId);
   const selection = await OBR.player.getSelection();
@@ -2601,7 +2945,7 @@ async function setupOwlbear() {
   OBR.scene.onMetadataChange((metadata) => {
     runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
     if (metadata?.[COMBAT_KEY]) {
-      runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], ...metadata[COMBAT_KEY] };
+      runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...metadata[COMBAT_KEY] };
     }
     render();
   });
