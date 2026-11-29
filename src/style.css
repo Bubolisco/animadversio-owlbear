@@ -161,6 +161,11 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .combat-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .button.primary { border: 1px solid #987748; color: #1b1712; background: var(--gold); }
 .combat-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.action-cost-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.action-cost-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.action-cost-row > strong { grid-column: 1 / -1; color: var(--gold); font-size: 12px; }
+.action-cost-row .field { min-width: 0; margin: 0; }
+.action-cost-row .field input, .action-cost-row .field select { width: 100%; min-width: 0; }
 .combat-form select, .equipment-field textarea, .narrative-field textarea { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 8px; color: #f3ece4; background: #1c1918; font-size: 11px; }
 .combat-form select { height: 35px; padding: 0 9px; }
 .equipment-field { margin-top: 10px; }
@@ -212,6 +217,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .roll-modifier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .roll-grid { grid-template-columns: 1fr; }
   .combat-form { grid-template-columns: 1fr; }
+  .action-cost-grid { grid-template-columns: 1fr; }
   .spell-entry-heading, .ability-entry-heading { grid-template-columns: minmax(0, 1.4fr) minmax(90px, 1fr); }
   .spell-entry-heading .field:first-child { grid-column: 1 / -1; }
   .spell-cost-grid, .spell-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

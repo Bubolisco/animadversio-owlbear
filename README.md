@@ -48,6 +48,19 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.4.0
+
+- Personagens e NPCs têm duas ações por turno; Inimigos fazem um ataque no turno. Ataque, Autodefesa, Ajuda e Habilidade situacional custam uma ação; Feitiço custa duas. Só uma Habilidade situacional e um ataque normal podem ser usados no mesmo turno, salvo ataque extra concedido por uma regra.
+- Os custos de Ataque, Autodefesa e Ajuda são configuráveis na ficha. O modelo começa com os valores da ficha de referência: 2 EXE, 0 EXE e 1 EXE. Habilidades configuram seu recurso/custo; Feitiços cobram MAL, ENE e SAN cadastrados.
+- Recursos são debitados quando a ação é tentada, mesmo se o teste falhar. Ao gastar as ações do turno, a extensão avança a iniciativa; no fim da rodada, recupera a reserva máxima de EXE e rola nova iniciativa.
+- Para atacar ou se defender contra um Inimigo, a extensão rola a Margem de Sucesso como 1D6 + ND. O ataque rola 2D6 + VIG + MOD; a Autodefesa rola 2D6 + DES + MOD.
+- Ataques bem-sucedidos rolam dano da arma + MOD, aplicam o Sistema de Dano Localizado (SDL) e descontam TDP (valores negativos aumentam o dano, como na ficha Kat enviada). Cabeça dobra o dano; tórax soma 2D6; braços reduzem ND do Inimigo ou TDP do alvo em 1; pernas fazem o alvo perder o próximo turno.
+- No ataque, resultado 12–14 (Grau 3) concede um Ponto Vital extra: +1D6 e uma segunda rolagem de SDL; 15–17 (Grau 2) triplica o dano; 18 ou mais (Grau 1) faz o alvo perder o próximo turno. A arma também mostra o grau do dano rolado: máximo, um abaixo ou dois abaixo.
+- A descrição da arma pode informar redução de MS no formato “redução (-4) MS” e bônus de ataque “Se (15) - ...”. Bônus comuns de multiplicador, dano adicional, recuperação de recurso, perda de turno e Ponto Vital extra são aplicados automaticamente. Habilidades e Feitiços também têm campos para escolher efeitos estruturados, além da descrição narrativa.
+- Autodefesa bem-sucedida ao ser atacado evita dano; Esquiva, Defesa e Fuga são opções de narração. Uma Autodefesa escolhida como ação prepara a esquiva para o próximo ataque recebido.
+
+**Observação:** o efeito específico associado aos graus de dano da arma não estava definido nas regras enviadas. O sistema calcula e registra o grau; efeitos de armas configurados na descrição ou nos campos estruturados são aplicados separadamente.
+
 ### Observações da versão 0.3.9
 
 - O texto sob os tokens agora acompanha o tamanho da peça: em uma grade de 5 ft, um token de 15 ft recebe fonte 60. Há um tamanho mínimo para manter a leitura. Um tamanho definido manualmente no Owlbear é preservado.
