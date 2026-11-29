@@ -113,10 +113,10 @@ const DEFAULT_SETTINGS = { playerEditableFields: [] };
 const blankSheet = (name = "") => ({
   name,
   playerName: "",
-  archetype: "Guardiã(o)",
+  archetype: "",
   race: "",
   level: "1",
-  actorType: "player",
+  actorType: "",
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
   resources: { ...Object.fromEntries(RESOURCES.map(([key]) => [key, ""])), TDP: "" },
   combat: { hdc: "", nd: "", exeMax: "", pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0, pendingEvasion: 0 },
@@ -177,6 +177,7 @@ function normalizeSheet(sheet = {}) {
   const normalized = {
     ...base,
     ...sheet,
+    actorType: Object.prototype.hasOwnProperty.call(sheet, "actorType") ? sheet.actorType : "player",
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
     combat: { ...base.combat, ...(sheet.combat || {}) },
@@ -211,6 +212,7 @@ function normalizeSheet(sheet = {}) {
       return normalizedAbility;
     }) : [],
   };
+  if (normalized.archetype === "Guardiã(o)") normalized.archetype = "";
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
   return normalized;
 }
@@ -301,7 +303,7 @@ function actorTypeLabel(type) {
 }
 
 function sheetTitle(type) {
-  return type === "enemy" ? "Ficha de Inimigo" : type === "ally" ? "Ficha de NPC" : "Ficha de Personagem";
+  return type === "enemy" ? "Ficha de Inimigo" : type === "ally" ? "Ficha de NPC" : type === "player" ? "Ficha de Personagem" : "Ficha";
 }
 
 function getCombatants() {
@@ -524,6 +526,8 @@ function render() {
   const activeName = selected?.name || runtime.sheet.name || "Nenhum personagem selecionado";
   const actorType = runtime.sheet.actorType;
   const isEnemy = actorType === "enemy";
+  const hasLinkedSheet = Boolean(selected?.metadata?.[META_KEY]?.sheet);
+  const canLinkSelected = Boolean(runtime.inOwlbear && selected && actorType && (runtime.role === "GM" || hasLinkedSheet));
   const combatants = getCombatants();
   const initiativeActorId = runtime.combatState.order?.[runtime.combatState.currentIndex]?.itemId;
   if (initiativeActorId) runtime.combatActorId = initiativeActorId;
@@ -584,8 +588,10 @@ function render() {
       <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools"><div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
-      <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet">
-        <div class="link-row"><div><span class="section-kicker">PERSONAGEM SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${runtime.inOwlbear && selected ? "" : "disabled"}>Criar/vincular ficha</button></div>
+      <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet" data-type-selected="${actorType ? "true" : "false"}">
+        <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label><p class="subtle">Escolha o tipo antes de criar ou vincular a ficha ao token.</p></div>
+        <div class="link-row"><div><span class="section-kicker">TOKEN SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${canLinkSelected ? "" : "disabled"}>Criar/vincular ficha</button></div>
+        ${!actorType ? `<div class="empty-state"><span>Escolha primeiro o tipo de ficha</span><p>Depois de escolher, os campos da ficha e o vínculo com o token ficam disponíveis.</p></div>` : ""}
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : ""}</div>
@@ -593,7 +599,6 @@ function render() {
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
         <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        <div class="form-grid identity-grid"><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label>${!isEnemy ? inputField("Reserva máxima de Execução (EXE)", "combat.exeMax", runtime.sheet.combat.exeMax, { type: "number", min: 0, editGroup: "combat" }) : ""}</div>
         <div class="form-grid identity-grid combat-profile-grid">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", editGroup: "resources" })}</div>
         ${isEnemy ? `<p class="subtle">A MS usada contra este Inimigo é rolada como 1D6 + (ND × 3).</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
@@ -666,7 +671,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.0</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.1</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -719,7 +724,7 @@ function bindEvents() {
     document.querySelectorAll("[data-sheet-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.sheetPanel === button.dataset.sheetTab));
   }));
 
-  document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener("input", () => {
+  document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
     const editGroup = input.dataset.editGroup || "identity";
     if (!canEditField(editGroup)) { render(); return; }
     const [group, key] = input.dataset.field.split(".");
@@ -738,7 +743,16 @@ function bindEvents() {
       render();
       return;
     }
-    else if (key) runtime.sheet[group][key] = input.value;
+    else if (key) {
+      runtime.sheet[group][key] = input.value;
+      if (input.dataset.field === "resources.EXE" && input.value !== "") {
+        const exeValue = Number(input.value);
+        const exeMaximum = Number(runtime.sheet.combat.exeMax);
+        if (runtime.sheet.combat.exeMax === "" || (Number.isFinite(exeValue) && exeValue > exeMaximum)) {
+          runtime.sheet.combat.exeMax = input.value;
+        }
+      }
+    }
     else runtime.sheet[group] = input.value;
     scheduleSave();
   }));
@@ -1127,11 +1141,36 @@ async function linkSelectedCharacter() {
     render();
     return;
   }
+  if (!runtime.sheet.actorType) {
+    runtime.notice = "Escolha Personagem, NPC ou Inimigo antes de criar ou vincular a ficha.";
+    render();
+    return;
+  }
+  if (runtime.role === "GM" && !item.metadata?.[META_KEY]?.sheet) {
+    const sheet = normalizeSheet({ ...runtime.sheet, name: runtime.sheet.name || item.name || "" });
+    const record = { linked: true, ownerPlayerId: "", ownerName: "", sheet: structuredClone(sheet) };
+    await OBR.scene.items.updateItems([item], (items) => {
+      for (const character of items) {
+        character.metadata = character.metadata || {};
+        character.metadata[META_KEY] = record;
+      }
+    });
+    runtime.selectedItemId = item.id;
+    runtime.record = record;
+    runtime.sheet = sheet;
+    await refreshItems();
+    await ensureCharacterLabel(runtime.items.find((candidate) => candidate.id === item.id), sheet);
+    runtime.notice = `${sheetTitle(sheet.actorType)} criada e vinculada a “${item.name || "personagem"}”.`;
+    render();
+    return;
+  }
   await activateCharacter(item, true);
 }
 
 async function activateCharacter(item, forceLink = false) {
   if (!item || item.layer !== "CHARACTER") return;
+  const previousItemName = runtime.items.find((candidate) => candidate.id === runtime.selectedItemId)?.name || "";
+  const draftSheet = !runtime.record?.linked ? structuredClone(runtime.sheet) : null;
   await flushPendingSave();
   runtime.selectedItemId = item.id;
   const existing = item.metadata?.[META_KEY];
@@ -1157,22 +1196,14 @@ async function activateCharacter(item, forceLink = false) {
     if (runtime.role === "GM" || runtime.record?.ownerPlayerId === runtime.playerId) {
       await ensureCharacterLabel(item, runtime.sheet);
     }
-  } else if (runtime.role === "GM") {
-    runtime.record = { linked: true, ownerPlayerId: "", ownerName: "", sheet: blankSheet(item.name || "") };
-    runtime.sheet = normalizeSheet(runtime.record.sheet);
-    await OBR.scene.items.updateItems([item], (items) => {
-      for (const character of items) {
-        character.metadata = character.metadata || {};
-        character.metadata[META_KEY] = runtime.record;
-      }
-    });
-    await refreshItems();
-    runtime.notice = `Ficha nova criada e vinculada a “${item.name || "personagem"}”. Escolha o tipo de ficha e preencha os dados.`;
-    await ensureCharacterLabel(runtime.items.find((candidate) => candidate.id === item.id), runtime.sheet);
   } else {
     runtime.record = null;
-    runtime.sheet = blankSheet(item.name || "");
-    runtime.notice = "Este personagem ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
+    runtime.sheet = normalizeSheet(draftSheet || blankSheet(item.name || ""));
+    if (!runtime.sheet.name || runtime.sheet.name === previousItemName) runtime.sheet.name = item.name || runtime.sheet.name;
+    runtime.sheetSection = "data";
+    runtime.notice = runtime.role === "GM"
+      ? "Escolha o tipo de ficha no início e use Criar/vincular ficha para associá-la a este token."
+      : "Este personagem ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
   }
   render();
 }
@@ -1994,6 +2025,7 @@ async function setupOwlbear() {
   } else {
     runtime.record = null;
     runtime.sheet = normalizeSheet(blankSheet());
+    runtime.sheet.actorType = "";
   }
 
   if (!runtime.popoverId) {

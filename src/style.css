@@ -47,7 +47,15 @@ button { cursor: pointer; }
 .tab-panel.active { display: block; }
 .sheet-subpanel { display: none; }
 .sheet-subpanel.active { display: block; }
+.tab-panel[data-panel="sheet"][data-type-selected="false"] .sheet-tabs,
+.tab-panel[data-panel="sheet"][data-type-selected="false"] .sheet-subpanel,
+.tab-panel[data-panel="sheet"][data-type-selected="false"] .owner-field,
+.tab-panel[data-panel="sheet"][data-type-selected="false"] .owner-help,
+.tab-panel[data-panel="sheet"][data-type-selected="false"] .readonly-note { display: none; }
 .notice { margin: 8px 0 12px; padding: 9px 12px; border: 1px solid #644c34; border-radius: 9px; color: #edcc91; background: #2c241b; font-size: 12px; }
+.sheet-type-picker { display: grid; gap: 6px; margin-bottom: 10px; padding: 12px 14px; border: 1px solid #594832; border-radius: 12px; background: #211d19; }
+.sheet-type-picker .section-kicker, .sheet-type-picker .subtle { margin: 0; }
+.sheet-type-picker .field { max-width: 460px; }
 .link-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .link-row > div { display: grid; gap: 3px; }
 .link-row strong { font-size: 12px; }

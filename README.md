@@ -48,6 +48,12 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **Bubô** é o nome da editora/produtora; **SrBubolisco** é o mestre e criador do sistema. As duas logos oficiais estão incluídas nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.1
+
+- O tipo da ficha (Personagem, NPC ou Inimigo) aparece no primeiro bloco da aba Ficha. Para tokens sem ficha, a ficha só é criada e vinculada depois de escolher o tipo e clicar em “Criar/vincular ficha”.
+- O Arquétipo começa vazio; o valor padrão antigo “Guardiã(o)” também é limpo ao carregar uma ficha.
+- O campo separado “Reserva máxima de Execução (EXE)” foi removido. A reserva máxima continua sendo derivada automaticamente do recurso EXE para a recuperação no início da rodada.
+
 ### Observações da versão 0.5.0
 
 - A ficha tem a aba **Armamentos**, com espaço para no máximo dois itens; cada um guarda nome, dano, raridade e regras/explicações.
