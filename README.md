@@ -48,6 +48,14 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **SrBubolisco** é o mestre e criador do sistema. A identidade visual do sistema está incluída nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.7
+
+- O Mestre pode guardar todos os registros da sessão e exportar o Histórico em `.txt`. Com a opção desligada, o Histórico mantém os 100 registros mais recentes.
+- A carta organiza a identificação em duas linhas e aceita retrato enviado ou imagem do token. O cabeçalho mostra personagem e controlador na primeira linha, raça e arquétipo na segunda.
+- Fichas antigas com atributos e recursos zerados agora inicializam seus recursos derivados pelos atributos, preservando valores já gastos nas fichas atuais.
+- Fichas de inimigo têm uma aba própria para cadastrar ataques. A HDC inimiga é calculada como ND × 3; a MS automática e a iniciativa usam essa HDC.
+- O Mestre pode ligar dois tokens com uma linha de ataque (vermelha) ou ajuda (verde); as linhas acompanham o movimento das peças e podem ser removidas em conjunto.
+
 ### Observações da versão 0.5.6
 
 - VIT, SAN, HDC, TDP, PDM e Nível aparecem em destaque, nessa ordem, no início da ficha e da carta. Inimigos mostram VIT, ND, TDP e Nível.
@@ -89,14 +97,14 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 - A ficha tem a aba **Armamentos**, com espaço para no máximo dois itens; cada um guarda nome, dano, raridade e regras/explicações.
 - O menu do token usa os atalhos “Abrir ficha” e “Abrir carta”. As janelas de ficha não recriam os menus de contexto; cada abertura recebe uma instância própria para continuar funcionando depois de fechar.
-- A aba **Histórico** registra até 800 eventos da mesa e os cálculos de combate, incluindo dados, fórmulas, margens, custos, efeitos e dano aplicado. Os registros ficam sincronizados nos metadados da cena.
+- A aba **Histórico** registra cálculos de combate, incluindo dados, fórmulas, margens, custos, efeitos e dano aplicado. Sem a opção de retenção do Mestre, mantém os 100 registros mais recentes; com a opção ativa, guarda todos até exportação.
 - Jogadores têm intervalo de 1,5 segundo entre rolagens rápidas, também compartilhado entre janelas desta extensão no mesmo navegador.
-- A Margem de Sucesso (MS) dos Inimigos é calculada como **1D6 + (ND × 3)**. O valor de ND reduzido por um efeito temporário é usado antes de multiplicar por 3.
+- A Margem de Sucesso (MS) dos Inimigos é calculada como **1D6 + HDC**, e HDC = ND × 3. O ND reduzido por efeito temporário é aplicado antes do cálculo da HDC efetiva.
 
 - Personagens e NPCs têm duas ações por turno; Inimigos fazem um ataque no turno. Ataque, Autodefesa, Ajuda e Habilidade situacional custam uma ação; Feitiço custa duas. Só uma Habilidade situacional e um ataque normal podem ser usados no mesmo turno, salvo ataque extra concedido por uma regra.
 - Os custos de Ataque, Autodefesa e Ajuda são configuráveis na ficha. O modelo começa com os valores da ficha de referência: 2 EXE, 0 EXE e 1 EXE. Habilidades configuram seu recurso/custo; Feitiços cobram MAL, ENE e SAN cadastrados.
 - Recursos são debitados quando a ação é tentada, mesmo se o teste falhar. Ao gastar as ações do turno, a extensão avança a iniciativa; no fim da rodada, recupera a reserva máxima de EXE e rola nova iniciativa.
-- Para atacar ou se defender contra um Inimigo, a extensão rola a Margem de Sucesso como 1D6 + (ND × 3). O ataque rola 2D6 + VIG + MOD; a Autodefesa rola 2D6 + DES + MOD.
+- Para atacar ou se defender contra um Inimigo, a extensão rola a Margem de Sucesso como 1D6 + HDC (ND × 3). O ataque rola 2D6 + VIG + MOD; a Autodefesa rola 2D6 + DES + MOD.
 - Ataques bem-sucedidos rolam dano da arma + MOD, aplicam o Sistema de Dano Localizado (SDL) e descontam TDP (valores negativos aumentam o dano, como na ficha Kat enviada). Cabeça dobra o dano; tórax soma 2D6; braços reduzem ND do Inimigo ou TDP do alvo em 1; pernas fazem o alvo perder o próximo turno.
 - No ataque, resultado 12–14 (Grau 3) concede um Ponto Vital extra: +1D6 e uma segunda rolagem de SDL; 15–17 (Grau 2) triplica o dano; 18 ou mais (Grau 1) faz o alvo perder o próximo turno. A arma também mostra o grau do dano rolado: máximo, um abaixo ou dois abaixo.
 - A descrição da arma pode informar redução de MS no formato “redução (-4) MS” e bônus de ataque “Se (15) - ...”. Bônus comuns de multiplicador, dano adicional, recuperação de recurso, perda de turno e Ponto Vital extra são aplicados automaticamente. Habilidades e Feitiços também têm campos para escolher efeitos estruturados, além da descrição narrativa.
@@ -130,7 +138,7 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 - A aba Rolagens tem modificadores separados para cada ação, incluindo Sentido Apurado e Manipulação, ambas com 2D6 + Sorte + modificador. O alvo pode ser digitado ou sorteado com 1D6 a 6D6 + modificador.
 - O Mestre escolhe o que aparece na carta, incluindo Arquétipo, HDC ou ND, TDP, traços psicológicos e armas ou ataques com explicações. Também pode liberar edição por grupos para o jogador vinculado.
 - O menu de contexto da peça oferece “Rolar Dados”, “Rolar Iniciativa” (mestre), “Efetuar ataque” e abrir a ficha.
-- Iniciativa: 1D6 + HDC para jogadores e aliados; 1D6 + ND para inimigos. Empates são rerrolados automaticamente. Ao encerrar o último turno, EXE retorna ao máximo e uma nova rodada começa.
+- Iniciativa: 1D6 + HDC para jogadores e aliados; 1D6 + HDC (ND × 3) para inimigos. Empates são rerrolados automaticamente. Ao encerrar o último turno, EXE retorna ao máximo e uma nova rodada começa.
 - Ataques e autodefesas seguem as rolagens da ficha; o dano de armas recebe MOD e é reduzido por TDP. As regiões de dano localizado aplicam efeitos imediatos ou no próximo turno conforme as regras.
 - Nome, VIT e SAN do personagem aparecem na legenda do token; inimigos exibem nome e VIT.
 - A interface permite ajustar o tamanho do texto e da janela. A posição e o modo das janelas continuam sob controle do Owlbear.

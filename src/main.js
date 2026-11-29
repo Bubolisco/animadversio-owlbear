@@ -1,4 +1,4 @@
-import OBR, { buildImage } from "@owlbear-rodeo/sdk";
+import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
@@ -6,6 +6,7 @@ const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
 const CONDITION_ICON_KEY = `${EXTENSION_ID}/condition-icon`;
+const COMBAT_LINK_KEY = `${EXTENSION_ID}/combat-link`;
 const SETTINGS_KEY = `${EXTENSION_ID}/settings`;
 const PLAYER_PROFILE_KEY = `${EXTENSION_ID}/player-profile`;
 const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
@@ -14,7 +15,9 @@ const UI_PREF_KEY = `${EXTENSION_ID}/ui-preferences`;
 const LOCAL_VIEW_PREF_KEY = `${EXTENSION_ID}/local-view-preferences`;
 const HOVER_TOOL_ID = `${EXTENSION_ID}/inspect-token`;
 const HOVER_MODE_ID = `${HOVER_TOOL_ID}/hover`;
-const HISTORY_LIMIT = 800;
+const COMBAT_LINK_TOOL_ID = `${EXTENSION_ID}/combat-links`;
+const COMBAT_LINK_MODE_ID = `${COMBAT_LINK_TOOL_ID}/draw`;
+const HISTORY_DEFAULT_LIMIT = 100;
 const RECENT_ROLL_LIMIT = 20;
 const COMBAT_LOG_LIMIT = 20;
 const PLAYER_ROLL_COOLDOWN_MS = 1500;
@@ -36,6 +39,7 @@ const LOCAL_SECTION_LABELS = {
   abilities: "Habilidades",
   weapons: "Armamentos",
   rewards: "Recompensas",
+  "enemy-attacks": "Ataques do inimigo",
 };
 
 const ATTRIBUTES = [
@@ -121,7 +125,7 @@ const RESOURCE_EXPLANATIONS = {
 
 const COMBAT_EXPLANATIONS = {
   HDC: "Habilidade de Combate: representa a aptidão para o combate e melhora as condições de luta, incluindo a chance de evitar ataques e agir primeiro. É definida pela Raça, Arquétipo, armaduras, vestimentas, habilidades e feitiços.",
-  ND: "Nível de Dificuldade: escala a dificuldade de uma tarefa ou o perigo de um inimigo. Para inimigos, a Margem de Sucesso é calculada como 1D6 + (ND × 3).",
+  ND: "Nível de Dificuldade: escala a dificuldade de uma tarefa ou o perigo de um inimigo. A HDC do inimigo equivale a ND × 3; quando não há MS cadastrada, a MS é 1D6 + HDC.",
 };
 
 const ACTION_EXPLANATIONS = {
@@ -140,6 +144,7 @@ const ACTION_EXPLANATIONS = {
 const VISIBLE_FIELDS = [
   ["name", "Nome do Personagem"],
   ["playerName", "Jogador responsável"],
+  ["portrait", "Imagem do personagem"],
   ["archetype", "Arquétipo"],
   ["race", "Raça"],
   ["level", "Nível"],
@@ -207,8 +212,9 @@ const EDIT_GROUPS = [
 const DEFAULT_SETTINGS = { playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
-  schemaVersion: 4,
+  schemaVersion: 6,
   name,
+  portrait: "",
   playerName: "",
   archetype: "",
   race: "",
@@ -231,7 +237,7 @@ const blankSheet = (name = "") => ({
   conditionPenalties: {},
   resourceCaps: {},
   rewards: Array.from({ length: 6 }, () => ({ name: "", description: "" })),
-  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"],
+  visible: ["name", "playerName", "portrait", "race", "archetype", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"],
 });
 
 let runtime = {
@@ -268,7 +274,7 @@ let runtime = {
   localMode: true,
   dirtyTimer: 0,
   rolls: [],
-  combatState: { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null },
+  combatState: { round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null },
   historyRollIds: new Set(),
   combatBusy: false,
   combatActorId: "",
@@ -284,6 +290,8 @@ let runtime = {
   startupStep: "preparando a extensão",
   conditionIconSyncBusy: false,
   conditionIconSyncRequested: false,
+  combatLinkSyncBusy: false,
+  combatLinkSyncRequested: false,
 };
 
 function normalizeInventoryItems(inventory) {
@@ -338,7 +346,7 @@ function normalizeSheet(sheet = {}) {
   const normalized = {
     ...base,
     ...sheet,
-    schemaVersion: 4,
+    schemaVersion: 6,
     actorType: Object.prototype.hasOwnProperty.call(sheet, "actorType") ? sheet.actorType : "player",
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
@@ -357,7 +365,7 @@ function normalizeSheet(sheet = {}) {
     rewards: normalizeRewards(sheet.rewards),
     visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons.slice(0, 2).map((weapon) => ({ name: "", damage: "1D6", rarity: "", description: "", ...(weapon && typeof weapon === "object" ? weapon : {}) })) : [],
-    enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
+    enemyAttacks: normalizeEnemyAttacks(sheet.enemyAttacks),
     inventory: normalizeInventoryItems(sheet.inventory),
     background: typeof sheet.background === "string" ? sheet.background : "",
     description: typeof sheet.description === "string" ? sheet.description : "",
@@ -377,6 +385,19 @@ function normalizeSheet(sheet = {}) {
     if (!COST_RESOURCES.some(([key]) => key === actionCost.resource)) actionCost.resource = "EXE";
   }
   if (normalized.archetype === "Guardiã(o)") normalized.archetype = "";
+  const derivedKeys = ["VIT", "SAN", "MOB", "EXE", "HAB", "FOR"];
+  const legacyResourcesAreUninitialized = Number(sheet.schemaVersion || 0) < 6
+    && derivedKeys.every((key) => Number(normalized.resources[key]) === 0);
+  for (const key of derivedKeys) {
+    const cap = derivedResourceCap(key, normalized.attributes);
+    if (cap !== null && Number(normalized.resources[key]) === 0 && (legacyResourcesAreUninitialized || !(key in (sheet.resourceCaps || {})))) {
+      normalized.resources[key] = String(cap);
+    }
+  }
+  if (normalized.actorType === "enemy") {
+    const nd = Number(normalized.combat.nd);
+    normalized.combat.hdc = normalized.combat.nd === "" || !Number.isFinite(nd) ? "" : String(Math.max(0, nd) * 3);
+  }
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
   syncDerivedResources(normalized);
   if (Number(sheet.schemaVersion || 0) < 4) {
@@ -438,6 +459,20 @@ function syncDerivedResources(sheet) {
     }
     sheet.resourceCaps[key] = String(cap);
   }
+}
+
+function normalizeEnemyAttacks(attacks) {
+  const entries = Array.isArray(attacks)
+    ? attacks
+    : typeof attacks === "string"
+      ? parseEnemyAttacks(attacks)
+      : [];
+  return entries.map((entry) => ({
+    name: String(entry?.name || ""),
+    damage: String(entry?.damage || "1D6"),
+    sanLoss: String(Number(entry?.sanLoss) || 0),
+    description: String(entry?.description || ""),
+  }));
 }
 
 function setResourceValue(sheet, key, value) {
@@ -703,7 +738,8 @@ function renderLocalViewControls() {
               : runtime.sheetSection === "spells" ? ["spells"]
                 : runtime.sheetSection === "abilities" ? ["abilities"]
                   : runtime.sheetSection === "weapons" ? ["weapons"]
-                    : runtime.sheetSection === "rewards" ? ["rewards"] : [])
+                    : runtime.sheetSection === "enemy-attacks" ? ["enemy-attacks"]
+                      : runtime.sheetSection === "rewards" ? ["rewards"] : [])
       : runtime.openTab === "inventory" ? new Set(["inventory"]) : new Set();
   const hiddenSections = runtime.localView.hidden.filter((section) => visibleSections.has(section));
   if (!hiddenSections.length) return "";
@@ -733,7 +769,8 @@ function renderTokenInfo() {
   add("VIT", "VIT", sheet.resources?.VIT, "resources");
   if (sheet.actorType === "enemy") {
     add("ND", "ND", sheet.combat?.nd, "combat");
-    add("MS", "MS", sheet.combat?.ms !== "" ? sheet.combat?.ms : sheet.combat?.nd !== "" ? `1D6 + (${sheet.combat.nd} × 3)` : "—", "combat");
+    add("HDC", "HDC", sheet.combat?.hdc, "combat");
+    add("MS", "MS", sheet.combat?.ms !== "" ? sheet.combat?.ms : sheet.combat?.hdc !== "" ? `1D6 + ${sheet.combat.hdc}` : "—", "combat");
   } else {
     add("HDC", "HDC", sheet.combat?.hdc, "combat");
   }
@@ -812,6 +849,128 @@ async function setupHoverInspector(publicBase) {
   });
 }
 
+function tokenPoint(item) {
+  const point = item?.position;
+  return point && Number.isFinite(point.x) && Number.isFinite(point.y) ? { x: point.x, y: point.y } : null;
+}
+
+async function createCombatLink(source, target, kind) {
+  if (!source || !target || source.id === target.id) return;
+  const start = tokenPoint(source);
+  const end = tokenPoint(target);
+  if (!start || !end) return;
+  const color = kind === "help" ? "#78f25f" : "#ff3b42";
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const ux = dx / length;
+  const uy = dy / length;
+  const wingLength = Math.min(20, length * 0.35);
+  const wingWidth = Math.min(10, length * 0.18);
+  const wingA = { x: end.x - ux * wingLength - uy * wingWidth, y: end.y - uy * wingLength + ux * wingWidth };
+  const wingB = { x: end.x - ux * wingLength + uy * wingWidth, y: end.y - uy * wingLength - ux * wingWidth };
+  const segments = [
+    { part: "shaft", start, end },
+    { part: "arrow-a", start: end, end: wingA },
+    { part: "arrow-b", start: end, end: wingB },
+  ].map(({ part, start: lineStart, end: lineEnd }) => buildLine()
+    .startPosition(lineStart)
+    .endPosition(lineEnd)
+    .strokeColor(color)
+    .strokeWidth(4)
+    .strokeOpacity(0.9)
+    .layer("DRAWING")
+    .metadata({ [COMBAT_LINK_KEY]: { sourceId: source.id, targetId: target.id, kind, part } })
+    .build());
+  await OBR.scene.items.addItems(segments);
+}
+
+function combatLinkEndpoints(start, end, part = "shaft") {
+  if (part === "shaft") return { start, end };
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy) || 1;
+  const ux = dx / length;
+  const uy = dy / length;
+  const wingLength = Math.min(20, length * 0.35);
+  const wingWidth = Math.min(10, length * 0.18);
+  const point = part === "arrow-a"
+    ? { x: end.x - ux * wingLength - uy * wingWidth, y: end.y - uy * wingLength + ux * wingWidth }
+    : { x: end.x - ux * wingLength + uy * wingWidth, y: end.y - uy * wingLength - ux * wingWidth };
+  return { start: end, end: point };
+}
+
+async function syncCombatLinks(_items) {
+  if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+  if (runtime.combatLinkSyncBusy) { runtime.combatLinkSyncRequested = true; return; }
+  runtime.combatLinkSyncBusy = true;
+  try {
+    do {
+      runtime.combatLinkSyncRequested = false;
+      const sceneItems = await OBR.scene.items.getItems();
+      const byId = new Map(sceneItems.map((item) => [item.id, item]));
+      const links = sceneItems.filter((item) => item.metadata?.[COMBAT_LINK_KEY]);
+      const remove = [];
+      const updates = [];
+      for (const link of links) {
+        const metadata = link.metadata[COMBAT_LINK_KEY];
+        const source = byId.get(metadata.sourceId);
+        const target = byId.get(metadata.targetId);
+        const sourcePoint = tokenPoint(source);
+        const targetPoint = tokenPoint(target);
+        if (!source || !target || source.layer !== "CHARACTER" || target.layer !== "CHARACTER" || !sourcePoint || !targetPoint) {
+          remove.push(link.id);
+        } else {
+          const { start, end } = combatLinkEndpoints(sourcePoint, targetPoint, metadata.part);
+          if (link.startPosition?.x !== start.x || link.startPosition?.y !== start.y || link.endPosition?.x !== end.x || link.endPosition?.y !== end.y) {
+            updates.push({ link, start, end });
+          }
+        }
+      }
+      if (remove.length) await OBR.scene.items.deleteItems(remove);
+      if (updates.length) await OBR.scene.items.updateItems(updates.map(({ link }) => link), (mutableItems) => {
+        for (const item of mutableItems) {
+          const update = updates.find(({ link }) => link.id === item.id);
+          if (!update) continue;
+          item.startPosition = update.start;
+          item.endPosition = update.end;
+        }
+      });
+    } while (runtime.combatLinkSyncRequested);
+  } catch (error) {
+    console.warn("Não foi possível atualizar as ligações entre tokens", error);
+  } finally {
+    runtime.combatLinkSyncBusy = false;
+  }
+}
+
+async function setupCombatLinkTool(publicBase) {
+  const iconUrl = new URL("link-token.svg", publicBase).href;
+  try { await OBR.tool.removeMode(COMBAT_LINK_MODE_ID); } catch { /* primeira instalação */ }
+  try { await OBR.tool.remove(COMBAT_LINK_TOOL_ID); } catch { /* primeira instalação */ }
+  await OBR.tool.create({ id: COMBAT_LINK_TOOL_ID, icons: [{ icon: iconUrl, label: "Ligar tokens", filter: { roles: ["GM"] } }] });
+  await OBR.tool.createMode({
+    id: COMBAT_LINK_MODE_ID,
+    icons: [{ icon: iconUrl, label: "Arrastar entre tokens", filter: { activeTools: [COMBAT_LINK_TOOL_ID], roles: ["GM"] } }],
+    onToolDragStart(_context, event) {
+      runtime.linkDragSourceId = event.target?.layer === "CHARACTER" ? event.target.id : "";
+    },
+    async onToolDragEnd(_context, event) {
+      const sourceId = runtime.linkDragSourceId;
+      runtime.linkDragSourceId = "";
+      const target = event.target?.layer === "CHARACTER" ? event.target : null;
+      if (!sourceId || !target) return;
+      const sceneItems = await OBR.scene.items.getItems();
+      const source = sceneItems.find((item) => item.id === sourceId);
+      const resolvedTarget = sceneItems.find((item) => item.id === target.id) || target;
+      if (!source) return;
+      const toolMetadata = await OBR.tool.getMetadata(COMBAT_LINK_TOOL_ID);
+      await createCombatLink(source, resolvedTarget, toolMetadata?.kind === "help" ? "help" : "attack");
+    },
+    onDeactivate() { runtime.linkDragSourceId = ""; },
+  });
+}
+
 function localPanelControls(section) {
   const collapsed = localSectionIsCollapsed(section);
   return `<div class="local-panel-controls"><button type="button" class="text-button local-collapse-button" data-local-toggle-collapse="${htmlEscape(section)}">${collapsed ? "Expandir esta seção" : "Recolher esta seção"}</button>${localHideButton(section)}</div>`;
@@ -829,7 +988,7 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
   };
   const sheetTab = (section) => section === "inventory" ? "inventory" : "sheet";
   const addSheet = (section, label, value, key) => {
-    const sheetSection = section === "inventory" ? "inventory" : ["background", "description", "spells", "abilities", "weapons"].includes(section) ? section : "data";
+    const sheetSection = section === "inventory" ? "inventory" : ["background", "description", "spells", "abilities", "weapons", "enemy-attacks"].includes(section) ? section : "data";
     add(section, label, value, sheetTab(section), sheetSection, key);
   };
   const actorName = sheet.name || item?.name || "";
@@ -844,7 +1003,11 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
   for (const [key, label] of RESOURCES) {
     if (key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT")) addSheet("resources", label, sheet.resources?.[key], key);
   }
-  addSheet("combat", sheet.actorType === "enemy" ? "Nível de Dificuldade (ND)" : "Habilidade de Combate (HDC)", sheet.actorType === "enemy" ? sheet.combat?.nd : sheet.combat?.hdc, sheet.actorType === "enemy" ? "ND" : "HDC");
+  if (sheet.actorType === "enemy") {
+    addSheet("combat", "Nível de Dificuldade (ND)", sheet.combat?.nd, "ND");
+    addSheet("combat", "Habilidade de Combate (HDC)", sheet.combat?.hdc, "HDC");
+    addSheet("combat", "Margem de Sucesso (MS)", sheet.combat?.ms, "MS");
+  } else addSheet("combat", "Habilidade de Combate (HDC)", sheet.combat?.hdc, "HDC");
   addSheet("combat", "Taxa de Proteção (TDP)", sheet.resources?.TDP, "TDP");
   if (sheet.actorType !== "enemy") addSheet("combat", "Pontos de Melhoria (PDM)", sheet.resources?.PDM, "PDM");
   if (sheet.actorType !== "enemy") {
@@ -856,7 +1019,7 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
   addSheet("description", "Descrição", sheet.description, "description");
   (sheet.spells || []).forEach((entry) => addSheet("spells", entry.name || "Feitiço", `${entry.category || ""} ${entry.description || ""} ${entry.effect || ""}`, "spells"));
   (sheet.abilities || []).forEach((entry) => addSheet("abilities", entry.name || "Habilidade", `${entry.type || ""} ${entry.description || ""} ${entry.effect || ""}`, "abilities"));
-  (sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || []).forEach((entry) => addSheet("weapons", entry.name || "Armamento", `${entry.damage || ""} ${entry.description || ""}`, "weapons"));
+  (sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || []).forEach((entry) => addSheet(sheet.actorType === "enemy" ? "enemy-attacks" : "weapons", entry.name || (sheet.actorType === "enemy" ? "Ataque" : "Armamento"), `${entry.damage || ""} ${entry.sanLoss || ""} ${entry.description || ""}`, "weapons"));
   (sheet.rewards || []).forEach((entry, index) => addSheet("rewards", entry.name || `Recompensa ${index + 1}`, entry.description || "", "rewards"));
   return entries;
 }
@@ -1047,6 +1210,16 @@ function renderWeaponEditor(sheet, record) {
   </article>`).join("")}</div>`;
 }
 
+function renderEnemyAttackEditor(sheet, record) {
+  const editable = canEditField("equipment", record);
+  if (!sheet.enemyAttacks.length) return `<div class="empty-state"><span>Nenhum ataque cadastrado</span><p>Adicione os ataques que o inimigo pode usar durante o combate.</p></div>`;
+  return `<div class="entry-editor-list enemy-attack-editor-list">${sheet.enemyAttacks.map((attack, index) => `<article class="sheet-entry-editor enemy-attack-editor">
+    <div class="entry-editor-grid weapon-entry-heading"><label class="field"><span>Nome do ataque</span><input data-enemy-attack-field="name" data-enemy-attack-index="${index}" value="${htmlEscape(attack.name)}" ${editable ? "" : "disabled"} /></label><label class="field"><span>Dano</span><input data-enemy-attack-field="damage" data-enemy-attack-index="${index}" value="${htmlEscape(attack.damage)}" placeholder="Ex.: 1D6+3" ${editable ? "" : "disabled"} /></label><label class="field"><span>Perda de SAN</span><input type="number" min="0" data-enemy-attack-field="sanLoss" data-enemy-attack-index="${index}" value="${htmlEscape(attack.sanLoss || "0")}" ${editable ? "" : "disabled"} /></label></div>
+    <label class="field narrative-field"><span>Explicação e efeitos</span><textarea data-enemy-attack-field="description" data-enemy-attack-index="${index}" ${editable ? "" : "disabled"} placeholder="Descreva efeitos adicionais do ataque.">${htmlEscape(attack.description)}</textarea></label>
+    <div class="entry-editor-actions"><span class="tiny-note">Ataque ${index + 1}</span><button class="text-button" data-remove-enemy-attack="${index}" ${editable ? "" : "disabled"}>Remover ataque</button></div>
+  </article>`).join("")}</div>`;
+}
+
 function renderInventoryEditor(sheet, record) {
   const editable = canEditField("inventory", record);
   if (!sheet.inventory.length) return `<div class="empty-state"><span>Nenhum item cadastrado</span><p>Adicione itens com quantidade, custo de MOB e uma descrição opcional.</p></div>`;
@@ -1219,12 +1392,14 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const show = (key) => !visibleOnly || visible.has(key);
   const displayName = show("name") ? sheet.name || item?.name || "Sem nome" : "Ficha";
   const archetype = show("archetype") ? sheet.archetype : "";
-  const playerName = show("playerName") ? sheet.playerName || record?.ownerName || "" : "";
-  const tags = [show("race") && sheet.race ? `<span class="chip">${htmlEscape(sheet.race)}</span>` : ""].filter(Boolean).join("");
+  const playerName = show("playerName") ? sheet.playerName || record?.ownerName || (sheet.actorType === "enemy" ? "Mestre" : "") : "";
+  const race = show("race") ? sheet.race : "";
+  const portrait = show("portrait") ? sheet.portrait || item?.image?.url || "./Animadversio.webp" : "./Animadversio.webp";
   const highlightStats = [
     ["VIT", "VIT", "Vitalidade", sheet.resources?.VIT],
     ...(sheet.actorType === "enemy" ? [] : [["SAN", "SAN", "Sanidade", sheet.resources?.SAN]]),
-    ...(sheet.actorType === "enemy" ? [["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd], ["MS", "MS", "Margem de Sucesso", sheet.combat?.ms]] : [["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc]]),
+    ["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc],
+    ...(sheet.actorType === "enemy" ? [["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd], ["MS", "MS", "Margem de Sucesso", sheet.combat?.ms]] : []),
     ["TDP", "TDP", "Taxa de Proteção", sheet.resources?.TDP],
     ...(sheet.actorType === "enemy" ? [] : [["PDM", "PDM", "Pontos de Melhoria", sheet.resources?.PDM]]),
     ["level", "NÍVEL", "Nível", sheet.level],
@@ -1236,7 +1411,8 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
     }).join("")}</div>`
     : "";
   const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
-  const identityContent = `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${conditionMarkup}</div>${tags ? `<div class="card-tags">${tags}</div>` : ""}`;
+  const secondaryIdentity = [race, archetype].filter(Boolean).join(" · ");
+  const identityContent = `<div class="card-topline"><header class="card-header"><div class="card-portrait-frame"><img src="${htmlEscape(portrait)}" alt="Imagem de ${htmlEscape(displayName)}" /></div><div class="card-identification-lines"><p class="card-name-row"><strong>${htmlEscape(displayName)}</strong>${playerName ? `<span>— ${htmlEscape(playerName)}</span>` : ""}</p><p class="card-meta-row">${htmlEscape(secondaryIdentity || actorTypeLabel(sheet.actorType))}</p></div></header>${conditionMarkup}</div>`;
   return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
 
@@ -1319,11 +1495,10 @@ function render() {
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
   const resourceFields = RESOURCES.filter(([key]) => key !== "PDM" && (!isEnemy || key === "VIT"));
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
-    if (isEnemy && ["SAN", "HDC", "PDM", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
+    if (isEnemy && ["SAN", "PDM", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
     return true;
   });
-  const attackText = (runtime.sheet.enemyAttacks || []).map((attack) => `${attack.name}|${attack.damage}|${attack.sanLoss || 0}|${attack.description || ""}`).join("\n");
   const ownsSheet = Boolean(runtime.record?.ownerPlayerId === runtime.playerId);
   const editableGroups = EDIT_GROUPS.filter(([key]) => canEditField(key, record));
   const permissionNote = runtime.inOwlbear && runtime.role !== "GM"
@@ -1349,17 +1524,17 @@ function render() {
         ${!actorType ? `<div class="empty-state"><span>Escolha primeiro o tipo de ficha</span><p>Depois de escolher, os campos da ficha e o vínculo com o token ficam disponíveis.</p></div>` : ""}
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
-        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
+        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "enemy-attacks" ? "active" : ""}" data-sheet-tab="enemy-attacks">Ataques</button><button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
         ${localPanelControls("sheet-data")}
         <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
-         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN }) : ""}${isEnemy ? `${inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}${inputField("Margem de Sucesso (MS)", "combat.ms", runtime.sheet.combat.ms, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}` : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
+         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN }) : ""}${isEnemy ? `<div class="derived-combat-stat help-tooltip" data-tooltip="${htmlEscape(COMBAT_EXPLANATIONS.HDC)}" tabindex="0"><span>Habilidade de Combate (HDC)</span><strong>${htmlEscape(runtime.sheet.combat.hdc || "—")}</strong></div>${inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}${inputField("Margem de Sucesso (MS)", "combat.ms", runtime.sheet.combat.ms, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}` : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
          <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}</div>
+        <div class="portrait-editor"><img class="portrait-preview" src="${htmlEscape(runtime.sheet.portrait || selected?.image?.url || "./Animadversio.webp")}" alt="Prévia do retrato" /><div class="portrait-editor-fields"><label class="field"><span>Imagem do cabeçalho</span><input id="portrait-upload" type="file" accept="image/*" ${canEditField("identity", record) ? "" : "disabled"} /></label><div class="inline-actions"><button class="button secondary" id="use-token-image" ${selected?.image?.url && canEditField("identity", record) ? "" : "disabled"}>Usar imagem do token</button><button class="text-button" id="clear-portrait" ${canEditField("identity", record) ? "" : "disabled"}>Remover imagem</button></div><p class="subtle">Você pode enviar uma imagem ou usar a imagem deste token.</p></div></div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        ${isEnemy ? `<p class="subtle">Se a MS estiver preenchida, ela será usada como consta na carta do inimigo. Se ficar vazia, o sistema calcula 1D6 + (ND × 3).</p>` : ""}
+        ${isEnemy ? `<p class="subtle">HDC do inimigo = ND × 3. Se a MS estiver preenchida, ela será usada como consta na carta; caso contrário, o sistema calcula 1D6 + HDC.</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
-        ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea><p class="subtle">A perda de SAN é aplicada quando o ataque acerta. O dano usa o SDL e o TDP do alvo.</p></label>` : ""}
         ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", min: 0, max: 6, step: 1, editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
         <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", min: 0, max: derivedResourceCap(key, runtime.sheet.attributes) ?? undefined, step: 1, editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
@@ -1404,6 +1579,12 @@ function render() {
           <p class="subtle">Cadastre até dois armamentos, com nome, dano, raridade e regras especiais. Os dados aparecem na carta se o Mestre liberar essa seção.</p>
           ${renderWeaponEditor(runtime.sheet, record)}
         </div>` : ""}
+        ${isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "enemy-attacks" ? "active" : ""} ${localSectionIsCollapsed("enemy-attacks") ? "local-collapsed" : ""}" data-sheet-panel="enemy-attacks" ${localSectionAttributes("enemy-attacks")}>
+          ${localPanelControls("enemy-attacks")}
+          <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Ataques do inimigo</h2></div><button class="button secondary" id="add-enemy-attack" ${canEditField("equipment", record) ? "" : "disabled"}>Adicionar ataque</button></div>
+          <p class="subtle">Cadastre cada ataque separadamente. O dano considera a proteção do alvo; a perda de SAN é aplicada quando o ataque acerta.</p>
+          ${renderEnemyAttackEditor(runtime.sheet, record)}
+        </div>` : ""}
         ${isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "rewards" ? "active" : ""} ${localSectionIsCollapsed("rewards") ? "local-collapsed" : ""}" data-sheet-panel="rewards" ${localSectionAttributes("rewards")}>
           ${localPanelControls("rewards")}
           <div class="section-heading"><div><span class="section-kicker">ESPÓLIOS</span><h2>Recompensas</h2></div></div>
@@ -1430,6 +1611,7 @@ function render() {
         <div class="section-heading"><div><span class="section-kicker">ORDEM DOS TURNOS</span><h2>Rodada ${runtime.combatState.round || 0}</h2></div><span class="tiny-note">Empates: nova rolagem automática</span></div>
         <div class="combat-order">${renderCombatOrder(combatants)}</div>
         <div class="combat-controls"><button class="button secondary" id="start-combat" ${runtime.role === "GM" ? "" : "disabled"}>Rolar iniciativa de todos</button><button class="button secondary" id="next-turn" ${runtime.role === "GM" ? "" : "disabled"}>Encerrar turno / próxima rodada</button></div>
+        ${runtime.role === "GM" && runtime.inOwlbear ? `<div class="token-link-controls"><label class="field"><span>Tipo de ligação</span><select id="token-link-kind"><option value="attack">Ataque (vermelho)</option><option value="help">Ajuda (verde)</option></select></label><button class="button secondary" id="draw-token-link">Ligar tokens</button><button class="text-button" id="clear-token-links">Limpar linhas</button><p class="subtle">Ative e arraste do token que age até o alvo para desenhar uma seta. As setas acompanham os tokens.</p></div>` : ""}
         ${runtime.role !== "GM" ? `<p class="subtle">O mestre controla a iniciativa e avança os turnos. Ações individuais podem ser roladas abaixo.</p>` : ""}
         <div class="section-heading"><div><span class="section-kicker">AÇÃO DO TURNO</span><h2>Resolver ação</h2></div><span class="tiny-note">${Number(currentTurnEntry?.actionsUsed) || 0}/${actorIsEnemy ? 1 : 2} ações usadas neste turno</span></div>
         ${combatants.length < 2 ? `<div class="empty-state"><span>Vínculo necessário</span><p>Vincule ao menos dois personagens e preencha seus perfis de combate na aba Ficha.</p></div>` : `<div class="form-grid combat-form"><label class="field"><span>Quem age</span><select id="combat-actor">${combatants.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatActorId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Alvo</span><select id="combat-target">${targets.map((entry) => `<option value="${htmlEscape(entry.item.id)}" ${entry.item.id === runtime.combatTargetId ? "selected" : ""}>${htmlEscape(entry.sheet.name || entry.item.name)} · ${actorTypeLabel(entry.sheet.actorType)}</option>`).join("")}</select></label><label class="field"><span>Ação</span><select id="combat-action">${actionOptions.map(({ value, label }) => `<option value="${value}" ${selectedAction === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>${combatActionFields}</div><div class="combat-controls"><button class="button primary" id="resolve-action" ${runtime.role === "GM" ? "" : "disabled"}>Rolar e resolver ação</button></div><p class="subtle">Ataque, Autodefesa, Ajuda e Habilidade gastam 1 ação. Feitiços gastam 2. Os custos são cobrados mesmo quando a rolagem falha.</p>${runtime.role !== "GM" ? `<p class="readonly-note">A resolução automática fica com o Mestre. Jogadores fazem testes na aba Rolagem Animadversio depois que a MS for publicada.</p>` : ""}`}
@@ -1440,6 +1622,7 @@ function render() {
       <section class="tab-panel ${runtime.openTab === "history" ? "active" : ""}" data-panel="history">
         <div class="section-heading"><div><span class="section-kicker">REGISTRO DA MESA</span><h2>Histórico de rolagens e combate</h2></div><span class="tiny-note">${historyCount} registros</span></div>
         <p class="subtle">Fórmulas, dados, margens, efeitos, custos, dano aplicado e mudanças de recurso ficam registrados aqui para todos na sala.</p>
+        <div class="history-controls">${runtime.role === "GM" ? `<label class="check-line"><input id="keep-daily-history" type="checkbox" ${runtime.combatState.keepDailyHistory ? "checked" : ""} /><span>Guardar todos os registros do dia</span></label>` : `<p class="subtle">${runtime.combatState.keepDailyHistory ? "O Mestre está guardando todos os registros." : "O histórico mantém os 100 registros mais recentes."}</p>`}<button class="button secondary" id="export-history" ${historyCount ? "" : "disabled"}>Exportar histórico (.txt)</button></div>
         <div class="combat-log history-list">${renderHistory()}</div>
       </section>
       <section class="tab-panel ${runtime.openTab === "card" ? "active" : ""}" data-panel="card">
@@ -1447,7 +1630,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.6</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.7</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -1493,6 +1676,45 @@ function renderStartupError(error) {
   document.querySelector("#startup-reload")?.addEventListener("click", () => window.location.reload());
 }
 
+async function portraitDataUrl(file) {
+  if (!file.type.startsWith("image/")) throw new Error("O arquivo não é uma imagem.");
+  let drawable;
+  let width;
+  let height;
+  let bitmap;
+  try {
+    if (typeof createImageBitmap === "function") {
+      bitmap = await createImageBitmap(file);
+      drawable = bitmap;
+      width = bitmap.width;
+      height = bitmap.height;
+    }
+  } catch { /* usa a decodificação nativa do navegador como alternativa */ }
+  if (!drawable) {
+    const imageUrl = URL.createObjectURL(file);
+    try {
+      drawable = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("A imagem não pôde ser decodificada."));
+        image.src = imageUrl;
+      });
+      width = drawable.naturalWidth;
+      height = drawable.naturalHeight;
+    } finally { URL.revokeObjectURL(imageUrl); }
+  }
+  const scale = Math.min(1, 512 / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Não foi possível preparar a imagem.");
+  context.drawImage(drawable, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const webp = canvas.toDataURL("image/webp", 0.82);
+  return webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.82);
+}
+
 function bindEvents() {
   document.querySelectorAll("[data-tab]").forEach((button) => button.addEventListener("click", () => {
     runtime.openTab = button.dataset.tab;
@@ -1505,6 +1727,37 @@ function bindEvents() {
     document.querySelectorAll("[data-sheet-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.sheetPanel === button.dataset.sheetTab));
   }));
 
+  document.querySelector("#portrait-upload")?.addEventListener("change", async (event) => {
+    if (!canEditField("identity")) { render(); return; }
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      runtime.sheet.portrait = await portraitDataUrl(file);
+      runtime.notice = "Imagem do cabeçalho atualizada.";
+      scheduleSave();
+      render();
+    } catch (error) {
+      console.warn("Não foi possível carregar a imagem do retrato", error);
+      runtime.notice = "Não foi possível abrir essa imagem. Tente PNG, JPG ou WebP.";
+      render();
+    }
+  });
+  document.querySelector("#use-token-image")?.addEventListener("click", () => {
+    if (!canEditField("identity")) return;
+    const selectedItem = runtime.items.find((item) => item.id === runtime.selectedItemId);
+    if (!selectedItem?.image?.url) return;
+    runtime.sheet.portrait = selectedItem.image.url;
+    runtime.notice = "O cabeçalho agora usa a imagem do token.";
+    scheduleSave();
+    render();
+  });
+  document.querySelector("#clear-portrait")?.addEventListener("click", () => {
+    if (!canEditField("identity")) return;
+    runtime.sheet.portrait = "";
+    scheduleSave();
+    render();
+  });
+
   document.querySelectorAll("[data-field]").forEach((input) => input.addEventListener(input.tagName === "SELECT" ? "change" : "input", () => {
     const editGroup = input.dataset.editGroup || "identity";
     if (!canEditField(editGroup)) { render(); return; }
@@ -1512,14 +1765,16 @@ function bindEvents() {
     if (input.dataset.field === "weaponsText") runtime.sheet.weapons = parseWeapons(input.value);
     else if (input.dataset.field === "attacksText") runtime.sheet.enemyAttacks = parseEnemyAttacks(input.value);
     else if (input.dataset.field === "actorType") {
+      const previousActorType = runtime.sheet.actorType;
       runtime.sheet.actorType = input.value;
-      if (input.value !== "enemy" && runtime.sheetSection === "rewards") runtime.sheetSection = "data";
+      if (input.value !== "enemy" && ["rewards", "enemy-attacks"].includes(runtime.sheetSection)) runtime.sheetSection = "data";
       if (input.value === "enemy") {
         runtime.sheet.combat.hdc = "";
         runtime.sheet.combat.exeMax = "";
         runtime.sheet.resources.SAN = "";
       } else {
         runtime.sheet.combat.nd = "";
+        if (previousActorType === "enemy") runtime.sheet.combat.hdc = "";
       }
       scheduleSave();
       render();
@@ -1537,6 +1792,10 @@ function bindEvents() {
         input.value = value;
       }
       runtime.sheet[group][key] = value;
+      if (input.dataset.field === "combat.nd" && runtime.sheet.actorType === "enemy") {
+        runtime.sheet.combat.hdc = value === "" ? "" : String(Math.max(0, Number(value)) * 3);
+        document.querySelectorAll(".derived-combat-stat strong").forEach((node) => { node.textContent = runtime.sheet.combat.hdc || "—"; });
+      }
       if (group === "resources") {
         document.querySelectorAll(`[data-field="resources.${key}"]`).forEach((resourceInput) => { resourceInput.value = value; });
       }
@@ -1590,6 +1849,13 @@ function bindEvents() {
     const weapon = runtime.sheet.weapons[Number(input.dataset.weaponIndex)];
     if (!weapon) return;
     weapon[input.dataset.weaponField] = input.value;
+    scheduleSave();
+  }));
+  document.querySelectorAll("[data-enemy-attack-field]").forEach((input) => input.addEventListener("input", () => {
+    if (!canEditField("equipment")) { render(); return; }
+    const attack = runtime.sheet.enemyAttacks[Number(input.dataset.enemyAttackIndex)];
+    if (!attack) return;
+    attack[input.dataset.enemyAttackField] = input.dataset.enemyAttackField === "sanLoss" ? String(Math.max(0, Number(input.value) || 0)) : input.value;
     scheduleSave();
   }));
   document.querySelectorAll("[data-inventory-field]").forEach((input) => input.addEventListener("input", () => {
@@ -1649,6 +1915,19 @@ function bindEvents() {
   document.querySelectorAll("[data-remove-weapon]").forEach((button) => button.addEventListener("click", () => {
     if (!canEditField("equipment")) return;
     runtime.sheet.weapons.splice(Number(button.dataset.removeWeapon), 1);
+    scheduleSave();
+    render();
+  }));
+  document.querySelector("#add-enemy-attack")?.addEventListener("click", () => {
+    if (!canEditField("equipment")) return;
+    runtime.sheet.enemyAttacks.push({ name: "", damage: "1D6", sanLoss: "0", description: "" });
+    runtime.sheetSection = "enemy-attacks";
+    scheduleSave();
+    render();
+  });
+  document.querySelectorAll("[data-remove-enemy-attack]").forEach((button) => button.addEventListener("click", () => {
+    if (!canEditField("equipment")) return;
+    runtime.sheet.enemyAttacks.splice(Number(button.dataset.removeEnemyAttack), 1);
     scheduleSave();
     render();
   }));
@@ -1826,6 +2105,29 @@ function bindEvents() {
     runtime.notice = "Registro do combate limpo. O Histórico foi mantido.";
     await writeCombatState(state);
   });
+  document.querySelector("#keep-daily-history")?.addEventListener("change", async (event) => {
+    if (runtime.role !== "GM") return;
+    const state = await readCombatState();
+    state.keepDailyHistory = event.target.checked;
+    if (!state.keepDailyHistory) state.history = (state.history || []).slice(0, HISTORY_DEFAULT_LIMIT);
+    runtime.notice = state.keepDailyHistory
+      ? "Todos os novos registros serão guardados até você exportar ou desativar esta opção."
+      : "O histórico manterá os 100 registros mais recentes.";
+    await writeCombatState(state);
+  });
+  document.querySelector("#export-history")?.addEventListener("click", async () => {
+    const state = await readCombatState();
+    const entries = state.history?.length ? state.history : (state.log || []).map((message) => ({ time: "", message }));
+    const rows = entries.slice().reverse().map((entry) => `${entry.time || ""}${entry.time ? " · " : ""}${entry.message || ""}`);
+    const content = [`Histórico da mesa Animadversio`, `Exportado em ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date())}`, "", ...rows].join("\n");
+    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `historico-animadversio-${new Date().toISOString().slice(0, 10)}.txt`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   document.querySelector("#start-combat")?.addEventListener("click", () => startCombatRound(false));
   document.querySelector("#next-turn")?.addEventListener("click", () => advanceCombat(false));
   document.querySelector("#combat-actor")?.addEventListener("change", (event) => { runtime.combatActorId = event.target.value; runtime.combatWeaponIndex = "0"; runtime.combatActionType = "attack"; render(); });
@@ -1836,6 +2138,27 @@ function bindEvents() {
   document.querySelector("#combat-ability")?.addEventListener("change", (event) => { runtime.combatAbilityIndex = event.target.value; });
   document.querySelector("#combat-spell")?.addEventListener("change", (event) => { runtime.combatSpellIndex = event.target.value; });
   document.querySelector("#resolve-action")?.addEventListener("click", resolveCombatAction);
+  document.querySelector("#draw-token-link")?.addEventListener("click", async () => {
+    if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+    const kind = document.querySelector("#token-link-kind")?.value === "help" ? "help" : "attack";
+    try {
+      await OBR.tool.setMetadata(COMBAT_LINK_TOOL_ID, { kind });
+      await OBR.tool.activateMode(COMBAT_LINK_TOOL_ID, COMBAT_LINK_MODE_ID);
+      runtime.notice = `Arraste do token que age até o alvo para marcar ${kind === "help" ? "ajuda" : "ataque"}.`;
+      render();
+    } catch (error) {
+      console.warn("Não foi possível ativar a ligação entre tokens", error);
+      runtime.notice = "Não foi possível ativar a ferramenta de ligação entre tokens.";
+      render();
+    }
+  });
+  document.querySelector("#clear-token-links")?.addEventListener("click", async () => {
+    if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+    const links = runtime.items.filter((item) => item.metadata?.[COMBAT_LINK_KEY]);
+    if (links.length) await OBR.scene.items.deleteItems(links.map((item) => item.id));
+    runtime.notice = "As linhas de ataque e ajuda foram removidas.";
+    render();
+  });
   bindLocalViewControls();
   bindQuickSearch(runtime.sheet, activeRecord(), runtime.items.find((item) => item.id === runtime.selectedItemId), false);
   document.querySelector("#activate-token-inspector")?.addEventListener("click", async (event) => {
@@ -2284,8 +2607,15 @@ function rollDamageExpression(expression, context = {}) {
 async function readCombatState() {
   if (!runtime.inOwlbear) return runtime.combatState;
   const metadata = await OBR.scene.getMetadata();
-  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...(metadata?.[COMBAT_KEY] || {}) };
+  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...(metadata?.[COMBAT_KEY] || {}) });
   return runtime.combatState;
+}
+
+function normalizeCombatState(state) {
+  const normalized = { ...state, history: Array.isArray(state.history) ? state.history : [], keepDailyHistory: Boolean(state.keepDailyHistory) };
+  const limit = normalized.keepDailyHistory ? Number.MAX_SAFE_INTEGER : HISTORY_DEFAULT_LIMIT;
+  normalized.history = normalized.history.slice(0, limit);
+  return normalized;
 }
 
 async function writeCombatState(state) {
@@ -2296,14 +2626,15 @@ async function writeCombatState(state) {
 
 function combatLog(state, message) {
   const time = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(new Date());
-  const entry = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, time, message };
-  state.history = [entry, ...(state.history || [])].slice(0, HISTORY_LIMIT);
+  const entry = { id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`, time, timestamp: new Date().toISOString(), message };
+  const limit = state.keepDailyHistory ? Number.MAX_SAFE_INTEGER : HISTORY_DEFAULT_LIMIT;
+  state.history = [entry, ...(state.history || [])].slice(0, limit);
   const recentLog = (state.log || []).length >= COMBAT_LOG_LIMIT ? [] : (state.log || []);
   state.log = [`${time} · ${message}`, ...recentLog];
 }
 
 function initiativeBonus(sheet) {
-  return Number(sheet.actorType === "enemy" ? sheet.combat.nd : sheet.combat.hdc) || 0;
+  return Number(sheet.actorType === "enemy" ? Number(sheet.combat.nd) * 3 : sheet.combat.hdc) || 0;
 }
 
 async function startCombatRound(automatic = false) {
@@ -2517,11 +2848,12 @@ function rollEnemyMS(enemy) {
     void publishRollToast({ rollType: "ms", isTargetRoll: true, action: `MS de ${actorName(enemy)}`, playerName: runtime.activeRollContext?.playerName || runtime.playerName, characterName: actorName(enemy), dice: [], total: result.total, formula: `MS cadastrada na ficha = ${result.total}` });
     return result;
   }
-  if (enemy.sheet.combat.nd === "" || !Number.isFinite(baseND) || baseND < 0) throw new Error("Preencha o Nível de Dificuldade (ND) do inimigo na aba Ficha para calcular a Margem de Sucesso (MS = 1D6 + ND × 3).");
+  if (enemy.sheet.combat.nd === "" || !Number.isFinite(baseND) || baseND < 0) throw new Error("Preencha o Nível de Dificuldade (ND) do inimigo na aba Ficha para calcular sua HDC.");
   const reduction = Number(enemy.sheet.combat.pendingND) || 0;
   const nd = Math.max(0, baseND - reduction);
+  const hdc = nd * 3;
   const die = randomD6();
-  const result = { die, nd, total: die + (nd * 3) };
+  const result = { die, nd, hdc, total: die + hdc };
   void publishRollToast({
     rollType: "ms",
     isTargetRoll: true,
@@ -2530,13 +2862,13 @@ function rollEnemyMS(enemy) {
     characterName: actorName(enemy),
     dice: [die],
     total: result.total,
-    formula: `1D6 (${die}) + ND ${nd} × 3 = ${result.total}`,
+    formula: `1D6 (${die}) + HDC ${hdc} (ND ${nd} × 3) = ${result.total}`,
   });
   return result;
 }
 
 function enemyMSDescription(ms) {
-  return ms.fixed ? `MS cadastrada na ficha = ${ms.total}` : `MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}`;
+  return ms.fixed ? `MS cadastrada na ficha = ${ms.total}` : `MS 1D6 (${ms.die}) + HDC ${ms.hdc} (ND ${ms.nd} × 3) = ${ms.total}`;
 }
 
 function rollActionCheck(combatant, attribute, target, modifierKey) {
@@ -3115,9 +3447,16 @@ async function setupOwlbear() {
     try { await setupHoverInspector(publicBase); }
     catch (error) { console.warn("Não foi possível registrar a ferramenta Examinar token", error); }
     if (runtime.role === "GM") {
-      OBR.scene.items.onChange((items) => { void syncConditionIcons(items, publicBase); });
+      try { await setupCombatLinkTool(publicBase); }
+      catch (error) { console.warn("Não foi possível registrar a ferramenta de ligação entre tokens", error); }
+      OBR.scene.items.onChange((items) => {
+        void syncConditionIcons(items, publicBase);
+        void syncCombatLinks(items);
+      });
       try { await syncConditionIcons(await OBR.scene.items.getItems(), publicBase); }
       catch (error) { console.warn("Não foi possível carregar os ícones de condição da cena", error); }
+      try { await syncCombatLinks(await OBR.scene.items.getItems()); }
+      catch (error) { console.warn("Não foi possível carregar as ligações entre tokens", error); }
     }
     runtime.startupStep = "ferramenta Examinar token registrada";
     render();
@@ -3142,7 +3481,10 @@ async function setupOwlbear() {
       : ["sheet", "inventory", "rolls", "combat", "history"].includes(requestedTab) ? requestedTab : "sheet";
   const sceneMetadata = await OBR.scene.getMetadata();
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
-  runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...(sceneMetadata?.[COMBAT_KEY] || {}) };
+  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...(sceneMetadata?.[COMBAT_KEY] || {}) });
+  if (runtime.role === "GM" && (sceneMetadata?.[COMBAT_KEY]?.history || []).length !== runtime.combatState.history.length) {
+    await OBR.scene.setMetadata({ [COMBAT_KEY]: runtime.combatState });
+  }
 
   const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId);
   const selection = await OBR.player.getSelection();
@@ -3260,7 +3602,7 @@ async function setupOwlbear() {
   OBR.scene.onMetadataChange((metadata) => {
     runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
     if (metadata?.[COMBAT_KEY]) {
-      runtime.combatState = { round: 0, currentIndex: 0, order: [], log: [], history: [], msValues: [], msCount: 1, customRollConfig: null, ...metadata[COMBAT_KEY] };
+      runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...metadata[COMBAT_KEY] });
     }
     render();
   });
