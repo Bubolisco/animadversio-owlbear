@@ -48,6 +48,11 @@ Este projeto está no início e reúne as ferramentas de mesa planejadas para An
 
 **Créditos:** Animadversio é o sistema de RPG; **SrBubolisco** é o mestre e criador do sistema. A identidade visual do sistema está incluída nos arquivos públicos da extensão.
 
+### Observações da versão 0.5.10
+
+- As ligações entre tokens exibem uma ponta de seta posicionada antes da borda do token de destino, indicando a direção da ação.
+- A escolha Ataque ou Ajuda fica registrada já no token de origem: Ataque desenha a linha vermelha e Ajuda desenha a linha verde. O aviso confirma o tipo e o sentido da ligação.
+
 ### Observações da versão 0.5.9
 
 - As ligações entre tokens agora são criadas com dois cliques (origem e destino), sem arrastar tokens. Notificações confirmam a origem e a criação da linha; clicar no vazio ou pressionar Esc cancela a seleção.

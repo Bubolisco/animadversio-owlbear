@@ -295,6 +295,8 @@ let runtime = {
   combatLinkSyncTimer: 0,
   combatLinkPendingItems: null,
   combatLinkSourceId: "",
+  combatLinkKind: "attack",
+  sceneGridDpi: 70,
 };
 
 function normalizeInventoryItems(inventory) {
@@ -859,26 +861,16 @@ function tokenPoint(item) {
 
 async function createCombatLink(source, target, kind) {
   if (!source || !target || source.id === target.id) return;
-  const start = tokenPoint(source);
-  const end = tokenPoint(target);
-  if (!start || !end) return;
+  const geometry = combatLinkGeometry(source, target);
+  if (!geometry) return;
   const color = kind === "help" ? "#78f25f" : "#ff3b42";
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
-  const length = Math.hypot(dx, dy) || 1;
-  const ux = dx / length;
-  const uy = dy / length;
-  const wingLength = Math.min(20, length * 0.35);
-  const wingWidth = Math.min(10, length * 0.18);
-  const wingA = { x: end.x - ux * wingLength - uy * wingWidth, y: end.y - uy * wingLength + ux * wingWidth };
-  const wingB = { x: end.x - ux * wingLength + uy * wingWidth, y: end.y - uy * wingLength - ux * wingWidth };
   const segments = [
-    { part: "shaft", start, end },
-    { part: "arrow-a", start: end, end: wingA },
-    { part: "arrow-b", start: end, end: wingB },
-  ].map(({ part, start: lineStart, end: lineEnd }) => buildLine()
-    .startPosition(lineStart)
-    .endPosition(lineEnd)
+    ["shaft", geometry.shaft],
+    ["arrow-a", geometry["arrow-a"]],
+    ["arrow-b", geometry["arrow-b"]],
+  ].map(([part, endpoints]) => buildLine()
+    .startPosition(endpoints.start)
+    .endPosition(endpoints.end)
     .strokeColor(color)
     .strokeWidth(4)
     .strokeOpacity(0.9)
@@ -888,19 +880,40 @@ async function createCombatLink(source, target, kind) {
   await OBR.scene.items.addItems(segments);
 }
 
-function combatLinkEndpoints(start, end, part = "shaft") {
-  if (part === "shaft") return { start, end };
-  const dx = end.x - start.x;
-  const dy = end.y - start.y;
+function combatLinkGeometry(source, target, sceneGridDpi = runtime.sceneGridDpi) {
+  const sourceCenter = tokenPoint(source);
+  const targetCenter = tokenPoint(target);
+  if (!sourceCenter || !targetCenter) return null;
+  const dx = targetCenter.x - sourceCenter.x;
+  const dy = targetCenter.y - sourceCenter.y;
   const length = Math.hypot(dx, dy) || 1;
   const ux = dx / length;
   const uy = dy / length;
-  const wingLength = Math.min(20, length * 0.35);
-  const wingWidth = Math.min(10, length * 0.18);
-  const point = part === "arrow-a"
-    ? { x: end.x - ux * wingLength - uy * wingWidth, y: end.y - uy * wingLength + ux * wingWidth }
-    : { x: end.x - ux * wingLength + uy * wingWidth, y: end.y - uy * wingLength - ux * wingWidth };
-  return { start: end, end: point };
+  const radiusToward = (item) => {
+    const imageDpi = Number(item.grid?.dpi) || 1;
+    const sceneDpi = Number(sceneGridDpi) || 70;
+    const width = (Number(item.image?.width) || 0) / imageDpi * sceneDpi * Math.abs(Number(item.scale?.x) || 1);
+    const height = (Number(item.image?.height) || 0) / imageDpi * sceneDpi * Math.abs(Number(item.scale?.y) || 1);
+    const radiusX = width / 2;
+    const radiusY = height / 2;
+    if (!Number.isFinite(radiusX) || !Number.isFinite(radiusY) || radiusX <= 0 || radiusY <= 0) return 16;
+    const ellipseFactor = Math.hypot(ux / radiusX, uy / radiusY);
+    return ellipseFactor > 0 ? 1 / ellipseFactor : 16;
+  };
+  const startOffset = Math.min(radiusToward(source) + 3, length * 0.3);
+  const endOffset = Math.min(radiusToward(target) + 10, length * 0.3);
+  const start = { x: sourceCenter.x + ux * startOffset, y: sourceCenter.y + uy * startOffset };
+  const end = { x: targetCenter.x - ux * endOffset, y: targetCenter.y - uy * endOffset };
+  const shaftLength = Math.hypot(end.x - start.x, end.y - start.y) || 1;
+  const wingLength = Math.min(20, shaftLength * 0.35);
+  const wingWidth = Math.min(10, shaftLength * 0.18);
+  const wingA = { x: end.x - ux * wingLength - uy * wingWidth, y: end.y - uy * wingLength + ux * wingWidth };
+  const wingB = { x: end.x - ux * wingLength + uy * wingWidth, y: end.y - uy * wingLength - ux * wingWidth };
+  return {
+    shaft: { start, end },
+    "arrow-a": { start: end, end: wingA },
+    "arrow-b": { start: end, end: wingB },
+  };
 }
 
 function scheduleCombatLinkSync(items) {
@@ -942,7 +955,12 @@ async function syncCombatLinks(items = null) {
         if (!source || !target || source.layer !== "CHARACTER" || target.layer !== "CHARACTER" || !sourcePoint || !targetPoint) {
           remove.push(link.id);
         } else {
-          const { start, end } = combatLinkEndpoints(sourcePoint, targetPoint, metadata.part);
+          const geometry = combatLinkGeometry(source, target, runtime.sceneGridDpi);
+          const { start, end } = geometry?.[metadata.part] || {};
+          if (!start || !end) {
+            remove.push(link.id);
+            continue;
+          }
           if (link.startPosition?.x !== start.x || link.startPosition?.y !== start.y || link.endPosition?.x !== end.x || link.endPosition?.y !== end.y) {
             updates.push({ link, start, end });
           }
@@ -987,7 +1005,8 @@ function showCombatLinkNotification(message, variant = "INFO") {
 function finishCombatLinkSelection(sourceId, targetId, kind) {
   void (async () => {
     const created = await createCombatLinkBetween(sourceId, targetId, kind);
-    showCombatLinkNotification(created ? "Ligação criada entre os tokens." : "Não foi possível criar a ligação entre os tokens.", created ? "SUCCESS" : "ERROR");
+    const typeLabel = kind === "help" ? "Ajuda (verde)" : "Ataque (vermelho)";
+    showCombatLinkNotification(created ? `${typeLabel}: seta criada da origem para o destino.` : `Não foi possível criar a ligação de ${kind === "help" ? "ajuda" : "ataque"} entre os tokens.`, created ? "SUCCESS" : "ERROR");
   })();
 }
 
@@ -997,6 +1016,7 @@ function handleCombatLinkToolClick(context, event) {
   if (!target) {
     if (runtime.combatLinkSourceId) {
       runtime.combatLinkSourceId = "";
+      runtime.combatLinkKind = "attack";
       showCombatLinkNotification("Seleção cancelada. Clique no token de origem para começar.", "WARNING");
     } else {
       showCombatLinkNotification("Clique diretamente em um token para escolher a origem da ligação.", "WARNING");
@@ -1006,22 +1026,31 @@ function handleCombatLinkToolClick(context, event) {
 
   if (!runtime.combatLinkSourceId) {
     runtime.combatLinkSourceId = target.id;
-    showCombatLinkNotification(`Origem: ${target.name || "token"}. Agora clique no token de destino.`);
+    runtime.combatLinkKind = context?.metadata?.kind === "help" ? "help" : "attack";
+    const kindLabel = runtime.combatLinkKind === "help" ? "Ajuda (verde)" : "Ataque (vermelho)";
+    showCombatLinkNotification(`${kindLabel} · origem: ${target.name || "token"}. Agora clique no destino.`);
     return false;
   }
 
   const sourceId = runtime.combatLinkSourceId;
+  const kind = runtime.combatLinkKind === "help" ? "help" : "attack";
   runtime.combatLinkSourceId = "";
+  runtime.combatLinkKind = "attack";
   if (sourceId === target.id) {
     showCombatLinkNotification("Escolha dois tokens diferentes para criar a ligação.", "WARNING");
     return false;
   }
-  const kind = context?.metadata?.kind === "help" ? "help" : "attack";
   finishCombatLinkSelection(sourceId, target.id, kind);
   return false;
 }
 
 async function setupCombatLinkTool(publicBase) {
+  try { runtime.sceneGridDpi = Number(await OBR.scene.grid.getDpi()) || 70; }
+  catch (error) { console.warn("Não foi possível ler a escala da grade para as ligações", error); }
+  OBR.scene.grid.onChange((grid) => {
+    runtime.sceneGridDpi = Number(grid?.dpi) || 70;
+    void OBR.scene.items.getItems().then((items) => scheduleCombatLinkSync(items)).catch((error) => console.warn("Não foi possível ajustar as ligações à nova escala da grade", error));
+  });
   const iconUrl = new URL("link-token.svg", publicBase).href;
   try { await OBR.tool.removeMode(COMBAT_LINK_MODE_ID); } catch { /* primeira instalação */ }
   try { await OBR.tool.remove(COMBAT_LINK_TOOL_ID); } catch { /* primeira instalação */ }
@@ -1035,10 +1064,11 @@ async function setupCombatLinkTool(publicBase) {
     onKeyDown(event) {
       if (event.key === "Escape" && runtime.combatLinkSourceId) {
         runtime.combatLinkSourceId = "";
+        runtime.combatLinkKind = "attack";
         showCombatLinkNotification("Seleção cancelada.", "WARNING");
       }
     },
-    onDeactivate() { runtime.combatLinkSourceId = ""; },
+    onDeactivate() { runtime.combatLinkSourceId = ""; runtime.combatLinkKind = "attack"; },
   });
 }
 
@@ -1701,7 +1731,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.9</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.10</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));

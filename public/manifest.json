@@ -1,16 +1,16 @@
 {
   "name": "Animadversio - Apoio de Mesa",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "manifest_version": 1,
   "description": "Fichas, iniciativa e combate de Animadversio para Owlbear Rodeo.",
   "author": "Criado por SrBubolisco",
   "homepage_url": "https://bubolisco.github.io/animadversio-owlbear/",
-  "background_url": "https://bubolisco.github.io/animadversio-owlbear/index.html?mode=background&v=0.5.9",
+  "background_url": "https://bubolisco.github.io/animadversio-owlbear/index.html?mode=background&v=0.5.10",
   "icon": "https://bubolisco.github.io/animadversio-owlbear/Animadversio.webp",
   "action": {
     "title": "Animadversio",
     "icon": "https://bubolisco.github.io/animadversio-owlbear/Animadversio.webp",
-    "popover": "https://bubolisco.github.io/animadversio-owlbear/index.html?v=0.5.9",
+    "popover": "https://bubolisco.github.io/animadversio-owlbear/index.html?v=0.5.10",
     "width": 520,
     "height": 720
   }
