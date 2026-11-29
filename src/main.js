@@ -10,10 +10,31 @@ const PLAYER_PROFILE_KEY = `${EXTENSION_ID}/player-profile`;
 const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
 const LOCAL_KEY = `${EXTENSION_ID}/local-sheet`;
 const UI_PREF_KEY = `${EXTENSION_ID}/ui-preferences`;
+const LOCAL_VIEW_PREF_KEY = `${EXTENSION_ID}/local-view-preferences`;
+const HOVER_TOOL_ID = `${EXTENSION_ID}/inspect-token`;
+const HOVER_MODE_ID = `${HOVER_TOOL_ID}/hover`;
 const HISTORY_LIMIT = 800;
 const RECENT_ROLL_LIMIT = 20;
 const COMBAT_LOG_LIMIT = 20;
 const PLAYER_ROLL_COOLDOWN_MS = 1500;
+const CARD_DEFAULT_COLLAPSED = ["psychology", "inventoryOlder", "background", "description", "spells", "abilities", "weapons"];
+const LOCAL_SECTION_LABELS = {
+  "sheet-data": "Dados da ficha",
+  "sheet-inventory": "Inventário da ficha",
+  highlights: "Destaques",
+  identity: "Identificação",
+  combat: "Dados de combate",
+  attributes: "Atributos",
+  psychology: "Traços psicológicos",
+  resources: "Recursos",
+  conditions: "Condições",
+  inventory: "Inventário",
+  background: "Antecedentes",
+  description: "Descrição",
+  spells: "Feitiços",
+  abilities: "Habilidades",
+  weapons: "Armamentos",
+};
 
 const ATTRIBUTES = [
   ["COG", "Cognição"],
@@ -160,7 +181,15 @@ let runtime = {
   fontScale: 1,
   windowWidth: 520,
   windowHeight: 720,
+  localView: { hidden: [], collapsed: {} },
   cardMode: false,
+  backgroundMode: false,
+  tokenInfoMode: false,
+  hoverTimer: 0,
+  hoverCloseTimer: 0,
+  hoverTargetId: "",
+  hoverPopoverId: "",
+  hoverPosition: null,
   dirty: false,
   localMode: true,
   dirtyTimer: 0,
@@ -294,6 +323,274 @@ function readUiPreferences() {
   applyFontScale();
 }
 
+function readLocalViewPreferences(viewerId = runtime.playerId || "local") {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_VIEW_PREF_KEY) || "{}");
+    const preferences = saved[viewerId] || {};
+    runtime.localView = {
+      hidden: Array.isArray(preferences.hidden) ? [...new Set(preferences.hidden)] : [],
+      collapsed: preferences.collapsed && typeof preferences.collapsed === "object" ? preferences.collapsed : {},
+    };
+  } catch {
+    runtime.localView = { hidden: [], collapsed: {} };
+  }
+}
+
+function saveLocalViewPreferences() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LOCAL_VIEW_PREF_KEY) || "{}");
+    saved[runtime.playerId || "local"] = runtime.localView;
+    localStorage.setItem(LOCAL_VIEW_PREF_KEY, JSON.stringify(saved));
+  } catch { /* as preferências locais não afetam a ficha compartilhada */ }
+}
+
+function isLocallyHidden(section) {
+  return runtime.localView.hidden.includes(section);
+}
+
+function localSectionAttributes(section) {
+  return `data-local-section="${htmlEscape(section)}" ${isLocallyHidden(section) ? "hidden" : ""}`;
+}
+
+function localHideButton(section) {
+  if (isLocallyHidden(section)) return "";
+  return `<button type="button" class="local-hide-button" data-local-hide="${htmlEscape(section)}" title="Ocultar somente na sua visualização">Ocultar para mim</button>`;
+}
+
+function localSectionIsCollapsed(section, defaultCollapsed = false) {
+  if (Object.prototype.hasOwnProperty.call(runtime.localView.collapsed, section)) {
+    return Boolean(runtime.localView.collapsed[section]);
+  }
+  return defaultCollapsed;
+}
+
+function cardSection(section, title, content, { defaultCollapsed = false } = {}) {
+  if (isLocallyHidden(section)) return "";
+  const collapsed = localSectionIsCollapsed(section, defaultCollapsed);
+  return `<section id="card-section-${htmlEscape(section)}" class="card-section local-card-section" ${localSectionAttributes(section)}><div class="card-section-heading"><details data-local-collapse="${htmlEscape(section)}" ${collapsed ? "" : "open"}><summary>${htmlEscape(title)}</summary><div class="card-section-content">${content}</div></details>${localHideButton(section)}</div></section>`;
+}
+
+function renderLocalViewControls() {
+  const hiddenSections = runtime.localView.hidden;
+  const hiddenMarkup = hiddenSections.length
+    ? hiddenSections.map((section) => `<button type="button" class="local-restore-button" data-local-restore="${htmlEscape(section)}">Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)}</button>`).join("")
+    : `<span class="subtle">Você ainda não ocultou nenhuma seção.</span>`;
+  return `<details class="local-view-controls"><summary>Minha visualização · ${hiddenSections.length} oculta(s)</summary><div class="local-view-options">${hiddenMarkup}</div></details>`;
+}
+
+function renderTokenInfo() {
+  const itemId = new URLSearchParams(window.location.search).get("itemId");
+  const item = runtime.items.find((candidate) => candidate.id === itemId);
+  const sheet = normalizeSheet(item?.metadata?.[META_KEY]?.sheet || blankSheet(item?.name || ""));
+  const record = item?.metadata?.[META_KEY];
+  if (!item || !record?.sheet) {
+    app.innerHTML = `<section class="token-info-card"><strong>${htmlEscape(item?.name || "Token sem ficha")}</strong><p>Este token ainda não tem uma ficha Animadversio vinculada.</p></section>`;
+    return;
+  }
+  const publicField = (key) => runtime.role === "GM" || sheet.visible.includes(key);
+  const fields = [];
+  const add = (key, label, value, localSection) => {
+    if (!publicField(key) || isLocallyHidden(localSection) || value === undefined || value === null || String(value).trim() === "") return;
+    fields.push(`<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`);
+  };
+  add("name", "Nome", sheet.name || item.name, "identity");
+  add("race", "Raça", sheet.race, "identity");
+  add("archetype", "Arquétipo", sheet.archetype, "identity");
+  add("level", "Nível", sheet.level, "identity");
+  add("VIT", "VIT", sheet.resources?.VIT, "resources");
+  if (sheet.actorType === "enemy") {
+    add("ND", "ND", sheet.combat?.nd, "combat");
+    add("ND", "MS", sheet.combat?.nd !== "" ? `1D6 + (${sheet.combat.nd} × 3)` : "—", "combat");
+  } else {
+    add("HDC", "HDC", sheet.combat?.hdc, "combat");
+  }
+  add("TDP", "TDP", sheet.resources?.TDP, "combat");
+  app.innerHTML = `<article class="token-info-card"><p class="eyebrow">${htmlEscape(actorTypeLabel(sheet.actorType))}</p><h1>${htmlEscape(sheet.name || item.name || "Token")}</h1><div class="token-info-grid">${fields.join("") || `<p class="subtle">Nenhuma informação principal está visível nesta carta.</p>`}</div></article>`;
+}
+
+async function closeHoverPopover() {
+  window.clearTimeout(runtime.hoverCloseTimer);
+  runtime.hoverCloseTimer = 0;
+  if (!runtime.hoverPopoverId || !runtime.inOwlbear) return;
+  const id = runtime.hoverPopoverId;
+  runtime.hoverPopoverId = "";
+  try { await OBR.popover.close(id); } catch { /* já foi fechada */ }
+}
+
+function cancelHoverTimer() {
+  window.clearTimeout(runtime.hoverTimer);
+  runtime.hoverTimer = 0;
+  runtime.hoverTargetId = "";
+}
+
+async function setupHoverInspector(publicBase) {
+  const iconUrl = new URL("inspect-token.svg", publicBase).href;
+  try { await OBR.tool.removeMode(HOVER_MODE_ID); } catch { /* primeira instalação ou versão anterior */ }
+  try { await OBR.tool.remove(HOVER_TOOL_ID); } catch { /* primeira instalação ou versão anterior */ }
+  await OBR.tool.create({ id: HOVER_TOOL_ID, icons: [{ icon: iconUrl, label: "Examinar token" }] });
+  await OBR.tool.createMode({
+    id: HOVER_MODE_ID,
+    icons: [{ icon: iconUrl, label: "Examinar token", filter: { activeTools: [HOVER_TOOL_ID] } }],
+    onToolMove(_context, event) {
+      const target = event.target;
+      if (!target || target.layer !== "CHARACTER") {
+        cancelHoverTimer();
+        void closeHoverPopover();
+        return;
+      }
+      runtime.hoverPosition = event.pointerPosition;
+      if (runtime.hoverTargetId === target.id) return;
+      cancelHoverTimer();
+      void closeHoverPopover();
+      runtime.hoverTargetId = target.id;
+      const targetId = target.id;
+      runtime.hoverTimer = window.setTimeout(async () => {
+        if (runtime.hoverTargetId !== targetId || !runtime.hoverPosition) return;
+        const id = `${HOVER_TOOL_ID}/popover/${runtime.playerId || "local"}`;
+        runtime.hoverPopoverId = id;
+        const params = new URLSearchParams({ mode: "token-info", itemId: targetId });
+        await OBR.popover.open({
+          id,
+          url: new URL(`index.html?${params.toString()}`, publicBase).href,
+          width: 340,
+          height: 300,
+          anchorPosition: { left: runtime.hoverPosition.x, top: runtime.hoverPosition.y },
+          anchorReference: "POSITION",
+          anchorOrigin: { horizontal: "RIGHT", vertical: "CENTER" },
+          transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
+          marginThreshold: 12,
+        });
+      }, 3000);
+    },
+    onDeactivate() {
+      cancelHoverTimer();
+      void closeHoverPopover();
+    },
+  });
+}
+
+function localPanelControls(section) {
+  const collapsed = localSectionIsCollapsed(section);
+  return `<div class="local-panel-controls"><button type="button" class="text-button local-collapse-button" data-local-toggle-collapse="${htmlEscape(section)}">${collapsed ? "Expandir esta seção" : "Recolher esta seção"}</button>${localHideButton(section)}</div>`;
+}
+
+function collectSearchEntries(sheet, record, item, cardMode = false) {
+  const visible = new Set(sheet.visible || []);
+  const entries = [];
+  const add = (section, label, value, tab, sheetSection, visibilityKey) => {
+    if (value === undefined || value === null || String(value).trim() === "") return;
+    if (isLocallyHidden(section)) return;
+    if (!cardMode && ["identity", "attributes", "resources", "combat", "conditions", "psychology"].includes(section) && isLocallyHidden("sheet-data")) return;
+    if (cardMode && visibilityKey && !visible.has(visibilityKey)) return;
+    entries.push({ section, label, value: String(value), tab, sheetSection });
+  };
+  const sheetTab = (section) => section === "inventory" ? "inventory" : "sheet";
+  const addSheet = (section, label, value, key) => {
+    const sheetSection = section === "inventory" ? "inventory" : ["background", "description", "spells", "abilities", "weapons"].includes(section) ? section : "data";
+    add(section, label, value, sheetTab(section), sheetSection, key);
+  };
+  const actorName = sheet.name || item?.name || "";
+  addSheet("identity", "Nome", actorName, "name");
+  addSheet("identity", "Jogador responsável", sheet.playerName || record?.ownerName, "playerName");
+  addSheet("identity", "Raça", sheet.race, "race");
+  addSheet("identity", "Arquétipo", sheet.archetype, "archetype");
+  addSheet("identity", "Nível", sheet.level, "level");
+  if (sheet.actorType !== "enemy") {
+    for (const [key, label] of ATTRIBUTES) addSheet("attributes", label, sheet.attributes?.[key], "attributes");
+  }
+  for (const [key, label] of RESOURCES) {
+    if (key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT")) addSheet("resources", label, sheet.resources?.[key], key);
+  }
+  addSheet("combat", sheet.actorType === "enemy" ? "Nível de Dificuldade (ND)" : "Habilidade de Combate (HDC)", sheet.actorType === "enemy" ? sheet.combat?.nd : sheet.combat?.hdc, sheet.actorType === "enemy" ? "ND" : "HDC");
+  addSheet("combat", "Taxa de Proteção (TDP)", sheet.resources?.TDP, "TDP");
+  if (sheet.actorType !== "enemy") addSheet("combat", "Pontos de Melhoria (PDM)", sheet.resources?.PDM, "PDM");
+  if (sheet.actorType !== "enemy") {
+    addSheet("conditions", "Condições", sheet.conditions?.join(", "), "conditions");
+    for (const [key, label] of [["mania", "Mania"], ["phobia", "Fobia"], ["trauma", "Trauma"]]) addSheet("psychology", label, sheet.psychology?.[key], key);
+  }
+  normalizeInventoryItems(sheet.inventory).forEach((entry, index) => addSheet("inventory", `${entry.name || `Item ${index + 1}`} · quantidade ${entry.quantity} · custo de MOB ${entry.weight}`, `${entry.name} ${entry.quantity} ${entry.weight} ${entry.description}`, "inventory"));
+  addSheet("background", "Antecedentes", sheet.background, "background");
+  addSheet("description", "Descrição", sheet.description, "description");
+  (sheet.spells || []).forEach((entry) => addSheet("spells", entry.name || "Feitiço", `${entry.category || ""} ${entry.description || ""} ${entry.effect || ""}`, "spells"));
+  (sheet.abilities || []).forEach((entry) => addSheet("abilities", entry.name || "Habilidade", `${entry.type || ""} ${entry.description || ""} ${entry.effect || ""}`, "abilities"));
+  (sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || []).forEach((entry) => addSheet("weapons", entry.name || "Armamento", `${entry.damage || ""} ${entry.description || ""}`, "weapons"));
+  return entries;
+}
+
+function renderQuickSearch(sheet, record, item, cardMode = false) {
+  return `<div class="quick-search" data-search-mode="${cardMode ? "card" : "sheet"}"><label for="quick-search">Buscar nesta ${cardMode ? "carta" : "ficha"}</label><input id="quick-search" type="search" placeholder="Ex.: vitalidade, feitiço, descrição…" autocomplete="off" /><div id="quick-search-results" class="quick-search-results" hidden></div></div>${renderLocalViewControls()}`;
+}
+
+function bindLocalViewControls() {
+  document.querySelectorAll("[data-local-hide]").forEach((button) => button.addEventListener("click", () => {
+    const section = button.dataset.localHide;
+    if (!runtime.localView.hidden.includes(section)) runtime.localView.hidden.push(section);
+    saveLocalViewPreferences();
+    render();
+  }));
+  document.querySelectorAll("[data-local-restore]").forEach((button) => button.addEventListener("click", () => {
+    runtime.localView.hidden = runtime.localView.hidden.filter((section) => section !== button.dataset.localRestore);
+    saveLocalViewPreferences();
+    render();
+  }));
+  document.querySelectorAll("[data-local-toggle-collapse]").forEach((button) => button.addEventListener("click", () => {
+    const section = button.dataset.localToggleCollapse;
+    runtime.localView.collapsed[section] = !localSectionIsCollapsed(section);
+    saveLocalViewPreferences();
+    render();
+  }));
+  document.querySelectorAll("[data-local-collapse]").forEach((details) => details.addEventListener("toggle", () => {
+    runtime.localView.collapsed[details.dataset.localCollapse] = !details.open;
+    saveLocalViewPreferences();
+  }));
+}
+
+function bindQuickSearch(sheet, record, item, cardMode = false) {
+  const input = document.querySelector("#quick-search");
+  const results = document.querySelector("#quick-search-results");
+  if (!input || !results) return;
+  input.addEventListener("input", () => {
+    const query = input.value.trim().toLocaleLowerCase("pt-BR");
+    if (!query) { results.hidden = true; results.innerHTML = ""; return; }
+    const searchSheet = cardMode ? sheet : runtime.sheet;
+    const searchRecord = cardMode ? record : activeRecord();
+    const searchItem = cardMode ? item : runtime.items.find((candidate) => candidate.id === runtime.selectedItemId);
+    const entries = collectSearchEntries(searchSheet, searchRecord, searchItem, cardMode);
+    const matches = entries.filter((entry) => `${entry.label} ${entry.value}`.toLocaleLowerCase("pt-BR").includes(query)).slice(0, 10);
+    results.innerHTML = matches.length
+      ? matches.map((entry) => `<button type="button" class="quick-search-result" data-search-tab="${entry.tab}" data-search-section="${entry.section}" data-search-label="${htmlEscape(entry.label)}"><strong>${htmlEscape(entry.label)}</strong><span>${htmlEscape(entry.value.slice(0, 160))}</span></button>`).join("")
+      : `<p class="quick-search-empty">Nenhum resultado nesta visualização.</p>`;
+    results.hidden = false;
+    results.querySelectorAll("[data-search-section]").forEach((button) => button.addEventListener("click", () => {
+      const section = button.dataset.searchSection;
+      if (cardMode) {
+        document.querySelector(`#card-section-${CSS.escape(section)} details`)?.setAttribute("open", "");
+        if (section === "inventory") document.querySelector('#card-section-inventory [data-local-collapse="inventoryOlder"]')?.setAttribute("open", "");
+        document.querySelector(`#card-section-${CSS.escape(section)}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+      } else {
+        runtime.openTab = section === "inventory" ? "inventory" : "sheet";
+        if (runtime.openTab === "sheet") runtime.sheetSection = ["attributes", "resources", "conditions", "psychology", "combat", "identity"].includes(section) ? "data" : section;
+        render();
+        requestAnimationFrame(() => {
+          const selector = section === "inventory" ? '[data-panel="inventory"].active' : `[data-local-section="${CSS.escape(runtime.sheetSection === "data" ? "sheet-data" : section)}"]`;
+          document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }
+      input.value = "";
+      results.hidden = true;
+    }));
+  });
+  if (!window.__animadversioSearchCloseBound) {
+    document.addEventListener("pointerdown", (event) => {
+      if (!event.target.closest(".quick-search")) {
+        const activeResults = document.querySelector("#quick-search-results");
+        if (activeResults) activeResults.hidden = true;
+      }
+    });
+    window.__animadversioSearchCloseBound = true;
+  }
+}
+
 function normalizeSettings(settings = {}) {
   const fields = Array.isArray(settings.playerEditableFields) ? settings.playerEditableFields : [];
   return { playerEditableFields: [...new Set(fields.filter((field) => EDIT_GROUPS.some(([key]) => key === field)))] };
@@ -408,7 +705,8 @@ function renderWeaponEditor(sheet, record) {
 function renderInventoryEditor(sheet, record) {
   const editable = canEditField("inventory", record);
   if (!sheet.inventory.length) return `<div class="empty-state"><span>Nenhum item cadastrado</span><p>Adicione itens com quantidade, custo de MOB e uma descrição opcional.</p></div>`;
-  return `<div class="entry-editor-list">${sheet.inventory.map((item, index) => `<article class="sheet-entry-editor inventory-entry-editor">
+  return `<div class="entry-editor-list">${sheet.inventory.map((item, index) => {
+    const editor = `<article class="sheet-entry-editor inventory-entry-editor">
     <div class="entry-editor-grid inventory-entry-heading">
       <label class="field"><span>Nome</span><input data-inventory-field="name" data-inventory-index="${index}" value="${htmlEscape(item.name)}" ${editable ? "" : "disabled"} /></label>
       <label class="field"><span>Quantidade</span><input type="number" min="0" step="1" data-inventory-field="quantity" data-inventory-index="${index}" value="${htmlEscape(item.quantity)}" ${editable ? "" : "disabled"} /></label>
@@ -416,7 +714,15 @@ function renderInventoryEditor(sheet, record) {
     </div>
     <label class="field narrative-field"><span>Descrição (opcional)</span><textarea data-inventory-field="description" data-inventory-index="${index}" ${editable ? "" : "disabled"} placeholder="Detalhes, usos ou observações do item.">${htmlEscape(item.description)}</textarea></label>
     <div class="entry-editor-actions"><span class="tiny-note">Item ${index + 1}</span><button class="text-button" data-remove-inventory="${index}" ${editable ? "" : "disabled"}>Remover item</button></div>
-  </article>`).join("")}</div>`;
+  </article>`;
+    if (index === sheet.inventory.length - 1) {
+      return `<div class="latest-inventory-item"><span class="section-kicker">ÚLTIMO ITEM ADICIONADO</span>${editor}</div>`;
+    }
+    const collapseKey = `inventory-item-${index}`;
+    const collapsed = localSectionIsCollapsed(collapseKey, true);
+    const summary = item.name.trim() || `Item ${index + 1}`;
+    return `<details class="inventory-editor-accordion" data-local-collapse="${collapseKey}" ${collapsed ? "" : "open"}><summary>${htmlEscape(summary)} <span>· Qtd. ${htmlEscape(item.quantity)} · MOB ${htmlEscape(item.weight)}</span></summary>${editor}</details>`;
+  }).join("")}</div>`;
 }
 
 function renderSpellEditor(sheet, record) {
@@ -505,40 +811,50 @@ function getCardStats(sheet, visibleOnly = false) {
   const show = (key) => !visibleOnly || visible.has(key);
   const sections = [];
   if (sheet.actorType !== "enemy" && show("attributes")) {
-    sections.push(`<section class="card-section"><h3>Atributos</h3><div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div></section>`);
+    const content = `<div class="mini-grid">${ATTRIBUTES.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.attributes?.[key] || "—")}</strong></div>`).join("")}</div>`;
+    sections.push(cardSection("attributes", "Atributos", content));
   }
   const resourceSections = RESOURCES.filter(([key]) => key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
-    sections.push(`<section class="card-section"><h3>Recursos</h3><div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div></section>`);
+    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
+    sections.push(cardSection("resources", "Recursos", content));
   }
   if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
-    sections.push(`<section class="card-section"><h3>Condições</h3><div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div></section>`);
+    sections.push(cardSection("conditions", "Condições", `<div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition">${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
   }
   const psychology = [
     ["mania", "Mania", sheet.psychology?.mania],
     ["phobia", "Fobia", sheet.psychology?.phobia],
     ["trauma", "Trauma", sheet.psychology?.trauma],
   ].filter(([key, _label, value]) => sheet.actorType !== "enemy" && show(key) && value);
-  if (psychology.length) sections.push(`<section class="card-section"><h3>Manias, fobias e traumas</h3><div class="resource-list">${psychology.map(([_key, label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div></section>`);
+  if (psychology.length) sections.push(cardSection("psychology", "Manias, fobias e traumas", `<div class="resource-list">${psychology.map(([_key, label, value]) => `<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`).join("")}</div>`, { defaultCollapsed: true }));
   const inventoryItems = normalizeInventoryItems(sheet.inventory).filter((item) => item.name.trim());
   if (show("inventory") && inventoryItems.length) {
-    sections.push(`<section class="card-section"><h3>Inventário</h3><ul class="card-inventory-list">${inventoryItems.map((item) => `<li><strong>${htmlEscape(item.name)}</strong> · Qtd. ${htmlEscape(item.quantity)} · Custo de MOB ${htmlEscape(item.weight)}${item.description ? `<br><small>${htmlEscape(item.description)}</small>` : ""}</li>`).join("")}</ul></section>`);
+    const latestItem = inventoryItems[inventoryItems.length - 1];
+    const olderItems = inventoryItems.slice(0, -1);
+    const renderItem = (item) => `<li><strong>${htmlEscape(item.name)}</strong> · Qtd. ${htmlEscape(item.quantity)} · Custo de MOB ${htmlEscape(item.weight)}${item.description ? `<br><small>${htmlEscape(item.description)}</small>` : ""}</li>`;
+    const olderCollapsed = localSectionIsCollapsed("inventoryOlder", true);
+    const content = `<ul class="card-inventory-list latest-inventory-list">${renderItem(latestItem)}</ul>${olderItems.length ? `<details class="older-inventory-list" data-local-collapse="inventoryOlder" ${olderCollapsed ? "" : "open"}><summary>Ver ${olderItems.length} item(ns) anterior(es)</summary><ul class="card-inventory-list">${olderItems.map(renderItem).join("")}</ul></details>` : ""}`;
+    sections.push(cardSection("inventory", "Inventário", content));
   }
   if (show("background") && sheet.background?.trim()) {
-    sections.push(`<details class="card-section card-collapsible"><summary>Antecedentes</summary><p class="card-note-text">${htmlEscape(sheet.background)}</p></details>`);
+    sections.push(cardSection("background", "Antecedentes", `<p class="card-note-text">${htmlEscape(sheet.background)}</p>`, { defaultCollapsed: true }));
   }
   if (show("description") && sheet.description?.trim()) {
-    sections.push(`<details class="card-section card-collapsible"><summary>Descrição</summary><p class="card-note-text">${htmlEscape(sheet.description)}</p></details>`);
+    sections.push(cardSection("description", "Descrição", `<p class="card-note-text">${htmlEscape(sheet.description)}</p>`, { defaultCollapsed: true }));
   }
   if (show("spells") && sheet.spells?.length) {
-    sections.push(`<section class="card-section"><h3>Feitiços</h3><div class="card-entry-list">${sheet.spells.map((spell) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(spell.name || "Feitiço sem nome")}</strong><span class="chip">${htmlEscape(spell.category || "Básico")} · Nível ${htmlEscape(spell.level || "1")}</span></div><small class="card-entry-costs">MAL ${htmlEscape(spell.mal || "0")} · ENE ${htmlEscape(spell.ene || "0")} · SAN ${htmlEscape(spell.san || "0")}</small>${spell.description ? `<p>${htmlEscape(spell.description)}</p>` : ""}${[spell.range && `Alcance: ${spell.range}`, spell.object && `Objeto / alvo: ${spell.object}`, spell.damage && `Dano / efeito: ${spell.damage}`].filter(Boolean).map((detail) => `<small>${htmlEscape(detail)}</small>`).join("")}</article>`).join("")}</div></section>`);
+    const content = `<div class="card-entry-list">${sheet.spells.map((spell) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(spell.name || "Feitiço sem nome")}</strong><span class="chip">${htmlEscape(spell.category || "Básico")} · Nível ${htmlEscape(spell.level || "1")}</span></div><small class="card-entry-costs">MAL ${htmlEscape(spell.mal || "0")} · ENE ${htmlEscape(spell.ene || "0")} · SAN ${htmlEscape(spell.san || "0")}</small>${spell.description ? `<p>${htmlEscape(spell.description)}</p>` : ""}${[spell.range && `Alcance: ${spell.range}`, spell.object && `Objeto / alvo: ${spell.object}`, spell.damage && `Dano / efeito: ${spell.damage}`].filter(Boolean).map((detail) => `<small>${htmlEscape(detail)}</small>`).join("")}</article>`).join("")}</div>`;
+    sections.push(cardSection("spells", "Feitiços", content, { defaultCollapsed: true }));
   }
   if (show("abilities") && sheet.abilities?.length) {
-    sections.push(`<section class="card-section"><h3>Habilidades</h3><div class="card-entry-list">${sheet.abilities.map((ability) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(ability.name || "Habilidade sem nome")}</strong><span class="chip">${htmlEscape(ability.type || "Ativa")}${ability.hab !== "" ? ` · HAB ${htmlEscape(ability.hab)}` : ""}</span></div>${ability.owned ? `<small class="card-entry-costs">Adquirida</small>` : ""}${ability.test ? `<small>Teste: ${htmlEscape(ability.test)}</small>` : ""}${ability.description ? `<p>${htmlEscape(ability.description)}</p>` : ""}${ability.effect ? `<p><strong>Efeito:</strong> ${htmlEscape(ability.effect)}</p>` : ""}</article>`).join("")}</div></section>`);
+    const content = `<div class="card-entry-list">${sheet.abilities.map((ability) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(ability.name || "Habilidade sem nome")}</strong><span class="chip">${htmlEscape(ability.type || "Ativa")}${ability.hab !== "" ? ` · HAB ${htmlEscape(ability.hab)}` : ""}</span></div>${ability.owned ? `<small class="card-entry-costs">Adquirida</small>` : ""}${ability.test ? `<small>Teste: ${htmlEscape(ability.test)}</small>` : ""}${ability.description ? `<p>${htmlEscape(ability.description)}</p>` : ""}${ability.effect ? `<p><strong>Efeito:</strong> ${htmlEscape(ability.effect)}</p>` : ""}</article>`).join("")}</div>`;
+    sections.push(cardSection("abilities", "Habilidades", content, { defaultCollapsed: true }));
   }
   const equipment = sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || [];
   if (show("weapons") && equipment.length) {
-    sections.push(`<section class="card-section"><h3>${sheet.actorType === "enemy" ? "Ataques" : "Armamentos"}</h3><div class="card-equipment-list">${equipment.map((entry) => `<article><strong>${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}${entry.rarity && sheet.actorType !== "enemy" ? ` · ${htmlEscape(entry.rarity)}` : ""}</strong>${entry.description ? `<p>${htmlEscape(entry.description)}</p>` : ""}${sheet.actorType === "enemy" && entry.sanLoss ? `<small>Perda de SAN: ${htmlEscape(entry.sanLoss)}</small>` : ""}</article>`).join("")}</div></section>`);
+    const content = `<div class="card-equipment-list">${equipment.map((entry) => `<article><strong>${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}${entry.rarity && sheet.actorType !== "enemy" ? ` · ${htmlEscape(entry.rarity)}` : ""}</strong>${entry.description ? `<p>${htmlEscape(entry.description)}</p>` : ""}${sheet.actorType === "enemy" && entry.sanLoss ? `<small>Perda de SAN: ${htmlEscape(entry.sanLoss)}</small>` : ""}</article>`).join("")}</div>`;
+    sections.push(cardSection("weapons", sheet.actorType === "enemy" ? "Ataques" : "Armamentos", content, { defaultCollapsed: true }));
   }
   return sections.join("");
 }
@@ -563,7 +879,8 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const highlightMarkup = highlightStats.length
     ? `<div class="card-highlight-stats" aria-label="Destaques da ficha">${highlightStats.map(([_key, shortLabel, label, value]) => `<div class="card-highlight-stat"><span>${shortLabel}</span><strong>${htmlEscape(value || "—")}</strong><small>${label}</small></div>`).join("")}</div>`
     : "";
-  return `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${highlightMarkup}</div>${tags ? `<div class="card-tags">${tags}</div>` : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
+  const identityContent = `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header></div>${tags ? `<div class="card-tags">${tags}</div>` : ""}`;
+  return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
 
 function renderCard() {
@@ -576,7 +893,7 @@ function renderCard() {
     return;
   }
   const sheet = normalizeSheet(record.sheet);
-  app.innerHTML = `<div class="card-window-tools"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><article class="character-card">${cardMarkup(sheet, record, item, true)}</article>`;
+  app.innerHTML = `<div class="card-window-tools"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div>${renderQuickSearch(sheet, record, item, true)}<article class="character-card">${cardMarkup(sheet, record, item, true)}</article>`;
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
   document.querySelectorAll("[data-font-step]").forEach((button) => button.addEventListener("click", () => {
     runtime.fontScale = Math.max(0.8, Math.min(1.5, Math.round((runtime.fontScale + Number(button.dataset.fontStep) * 0.1) * 10) / 10));
@@ -584,9 +901,13 @@ function renderCard() {
     saveUiPreferences();
   }));
   document.querySelectorAll("[data-window-size]").forEach((button) => button.addEventListener("click", () => { void resizeExtensionWindow(button.dataset.windowSize); }));
+  bindLocalViewControls();
+  bindQuickSearch(sheet, record, item, true);
 }
 
 function render() {
+  if (runtime.backgroundMode) { app.innerHTML = ""; return; }
+  if (runtime.tokenInfoMode) { renderTokenInfo(); return; }
   if (runtime.cardMode || new URLSearchParams(window.location.search).get("mode") === "card") {
     renderCard();
     return;
@@ -657,8 +978,9 @@ function render() {
 
   app.innerHTML = `
     <div class="shell">
-      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools"><div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
+      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (3 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "inventory" ? "active" : ""}" data-tab="inventory">Inventário</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
+      ${renderQuickSearch(runtime.sheet, record, selected, false)}
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet" data-type-selected="${actorType ? "true" : "false"}">
         <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><label class="field"><span>Tipo de ficha</span><select data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></label><p class="subtle">Escolha o tipo antes de criar ou vincular a ficha ao token.</p></div>
@@ -667,7 +989,8 @@ function render() {
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
         <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : ""}</div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-panel="data">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
+        ${localPanelControls("sheet-data")}
         <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, className: "highlight-input", editGroup: "combat" }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat" })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" }) : ""}</div>
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
@@ -686,36 +1009,43 @@ function render() {
         ${permissionPanel}
         <div class="bottom-pad"></div>
         </div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-panel="inventory">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "inventory" ? "active" : ""} ${localSectionIsCollapsed("inventory") ? "local-collapsed" : ""}" data-sheet-panel="inventory" ${localSectionAttributes("inventory")}>
+          ${localPanelControls("inventory")}
           <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"}>Adicionar item</button></div>
           <p class="subtle">Organize cada item por nome, quantidade, peso/custo de MOB e descrição opcional.</p>
           ${renderInventoryEditor(runtime.sheet, record)}
         </div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-panel="background">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "background" ? "active" : ""} ${localSectionIsCollapsed("background") ? "local-collapsed" : ""}" data-sheet-panel="background" ${localSectionAttributes("background")}>
+          ${localPanelControls("background")}
           <div class="section-heading"><div><span class="section-kicker">HISTÓRIA</span><h2>Antecedentes</h2></div><span class="tiny-note">Salvamento automático</span></div>
           <label class="field narrative-field"><span>História e antecedentes do personagem</span><textarea data-field="background" data-edit-group="background" ${canEditField("background", record) ? "" : "disabled"} placeholder="Registre a história, relações e acontecimentos importantes do personagem.">${htmlEscape(runtime.sheet.background)}</textarea></label>
         </div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-panel="description">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "description" ? "active" : ""} ${localSectionIsCollapsed("description") ? "local-collapsed" : ""}" data-sheet-panel="description" ${localSectionAttributes("description")}>
+          ${localPanelControls("description")}
           <div class="section-heading"><div><span class="section-kicker">APARÊNCIA E PERSONALIDADE</span><h2>Descrição</h2></div><span class="tiny-note">Salvamento automático</span></div>
           <label class="field narrative-field"><span>Descrição do personagem</span><textarea data-field="description" data-edit-group="description" ${canEditField("description", record) ? "" : "disabled"} placeholder="Descreva a aparência, a personalidade ou outras características.">${htmlEscape(runtime.sheet.description)}</textarea></label>
         </div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-panel="spells">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "spells" ? "active" : ""} ${localSectionIsCollapsed("spells") ? "local-collapsed" : ""}" data-sheet-panel="spells" ${localSectionAttributes("spells")}>
+          ${localPanelControls("spells")}
           <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><h2>Feitiços</h2></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar feitiço (${runtime.sheet.spells.length}/3)</button></div>
           <p class="subtle">Cadastre nome, categoria, nível, custos e os detalhes de cada feitiço. O Mestre decide quais aparecem na carta.</p>
           ${renderSpellEditor(runtime.sheet, record)}
         </div>
-        <div class="sheet-subpanel ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-panel="abilities">
+        <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "abilities" ? "active" : ""} ${localSectionIsCollapsed("abilities") ? "local-collapsed" : ""}" data-sheet-panel="abilities" ${localSectionAttributes("abilities")}>
+          ${localPanelControls("abilities")}
           <div class="section-heading"><div><span class="section-kicker">TÉCNICAS E TALENTOS</span><h2>Habilidades</h2></div><button class="button secondary" id="add-ability" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar habilidade</button></div>
           <p class="subtle">Registre habilidades passivas ou ativas, o valor de HAB, o teste necessário e o efeito. Configure o atributo, o recurso pago e, se quiser, um efeito automático de dano, cura, proteção, redução de ND/TDP ou perda de turno. O Mestre escolhe quais aparecem na carta.</p>
           ${renderAbilityEditor(runtime.sheet, record)}
         </div>
-        ${!isEnemy ? `<div class="sheet-subpanel ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-panel="weapons">
+        ${!isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "weapons" ? "active" : ""} ${localSectionIsCollapsed("weapons") ? "local-collapsed" : ""}" data-sheet-panel="weapons" ${localSectionAttributes("weapons")}>
+          ${localPanelControls("weapons")}
           <div class="section-heading"><div><span class="section-kicker">EQUIPAMENTO DE COMBATE</span><h2>Armamentos</h2></div><button class="button secondary" id="add-weapon" ${runtime.sheet.weapons.length >= 2 || !canEditField("equipment", record) ? "disabled" : ""}>Adicionar armamento</button></div>
           <p class="subtle">Cadastre até dois armamentos, com nome, dano, raridade e regras especiais. Os dados aparecem na carta se o Mestre liberar essa seção.</p>
           ${renderWeaponEditor(runtime.sheet, record)}
         </div>` : ""}
       </section>
-      <section class="tab-panel ${runtime.openTab === "inventory" ? "active" : ""}" data-panel="inventory" data-type-selected="${actorType ? "true" : "false"}">
+      <section class="tab-panel local-sheet-section ${runtime.openTab === "inventory" ? "active" : ""} ${localSectionIsCollapsed("inventory") ? "local-collapsed" : ""}" data-panel="inventory" data-type-selected="${actorType ? "true" : "false"}" ${localSectionAttributes("inventory")}>
+        ${localPanelControls("inventory")}
         <div class="section-heading"><div><span class="section-kicker">PERTENCES</span><h2>Inventário</h2></div><button class="button secondary" data-add-inventory-item ${canEditField("inventory", record) ? "" : "disabled"} ${actorType ? "" : "hidden"}>Adicionar item</button></div>
         <p class="subtle">Organize os itens deste token. A quantidade, o peso/custo de MOB e a descrição também aparecem na carta quando o Mestre libera o Inventário.</p>
         ${actorType ? renderInventoryEditor(runtime.sheet, record) : `<div class="empty-state"><span>Escolha o tipo da ficha</span><p>Abra a aba Ficha e selecione Personagem, NPC ou Inimigo para começar.</p></div>`}
@@ -751,7 +1081,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.3</footer>
+      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.4</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -1020,6 +1350,21 @@ function bindEvents() {
   document.querySelector("#combat-ability")?.addEventListener("change", (event) => { runtime.combatAbilityIndex = event.target.value; });
   document.querySelector("#combat-spell")?.addEventListener("change", (event) => { runtime.combatSpellIndex = event.target.value; });
   document.querySelector("#resolve-action")?.addEventListener("click", resolveCombatAction);
+  bindLocalViewControls();
+  bindQuickSearch(runtime.sheet, activeRecord(), runtime.items.find((item) => item.id === runtime.selectedItemId), false);
+  document.querySelector("#activate-token-inspector")?.addEventListener("click", async (event) => {
+    if (!runtime.inOwlbear) return;
+    const button = event.currentTarget;
+    try {
+      await OBR.tool.activateMode(HOVER_TOOL_ID, HOVER_MODE_ID);
+      runtime.notice = "Examinar token está ativo. Mantenha o cursor sobre uma peça por 3 segundos.";
+      button.textContent = "Passe sobre o token por 3 s";
+    } catch (error) {
+      console.warn("Não foi possível ativar Examinar token", error);
+      runtime.notice = "Ative Examinar token pela barra de ferramentas da mesa e mantenha o cursor sobre uma peça.";
+      button.textContent = "Examinar token";
+    }
+  });
 }
 
 function scheduleSave() {
@@ -1328,7 +1673,7 @@ async function activateCharacter(item, forceLink = false) {
 }
 
 async function handlePlayerSelection(player) {
-  if (runtime.cardMode) return;
+  if (runtime.cardMode || runtime.tokenInfoMode) return;
   const ids = Array.isArray(player?.selection) ? player.selection : await OBR.player.getSelection();
   const selectedId = ids?.[0];
   if (!selectedId || selectedId === runtime.selectedItemId) return;
@@ -2092,8 +2437,13 @@ async function appendRollHistory(roll) {
 
 async function setupOwlbear() {
   readUiPreferences();
+  const query = new URLSearchParams(window.location.search);
+  runtime.cardMode = query.get("mode") === "card";
+  runtime.backgroundMode = query.get("mode") === "background";
+  runtime.tokenInfoMode = query.get("mode") === "token-info";
   if (!OBR.isAvailable) {
     runtime.startupStep = "abrindo a prévia local";
+    readLocalViewPreferences("local");
     runtime.record = readLocalRecord();
     runtime.sheet = normalizeSheet(runtime.record?.sheet || blankSheet());
     render();
@@ -2105,7 +2455,15 @@ async function setupOwlbear() {
   runtime.startupStep = "lendo seu perfil no Owlbear";
   runtime.role = await OBR.player.getRole();
   runtime.playerId = OBR.player.id;
+  readLocalViewPreferences(runtime.playerId);
   runtime.playerName = (await OBR.player.getName()) || "Jogador";
+  const publicBase = new URL(import.meta.env.BASE_URL, window.location.href);
+  if (runtime.backgroundMode) {
+    await setupHoverInspector(publicBase);
+    runtime.startupStep = "ferramenta Examinar token registrada";
+    render();
+    return;
+  }
   try {
     await OBR.player.setMetadata({ [PLAYER_PROFILE_KEY]: { name: runtime.playerName } });
   } catch (error) {
@@ -2116,10 +2474,8 @@ async function setupOwlbear() {
   runtime.startupStep = "lendo os personagens da cena";
   await refreshItems();
 
-  const query = new URLSearchParams(window.location.search);
   const cardId = query.get("itemId");
-  runtime.cardMode = query.get("mode") === "card";
-  runtime.popoverId = query.get("popoverId") || "";
+  runtime.popoverId = query.get("popoverId") || (runtime.tokenInfoMode ? "token-info" : "");
   const requestedAction = query.get("action");
   const requestedTab = query.get("tab");
   runtime.openTab = requestedAction === "roll" ? "rolls"
@@ -2136,7 +2492,7 @@ async function setupOwlbear() {
   if (current) {
     runtime.selectedItemId = current.id;
     runtime.combatActorId = requestedAction === "initiative" ? runtime.combatActorId : runtime.combatActorId || current.id;
-    if (runtime.cardMode) {
+    if (runtime.cardMode || runtime.tokenInfoMode) {
       runtime.record = current.metadata?.[META_KEY] || null;
       runtime.sheet = normalizeSheet(runtime.record?.sheet || blankSheet(current.name || ""));
     } else {
@@ -2155,9 +2511,8 @@ async function setupOwlbear() {
     } catch { /* a janela de ação pode não estar aberta neste instante */ }
   }
 
-  const publicBase = new URL(import.meta.env.BASE_URL, window.location.href);
   const iconUrl = new URL("Animadversio.webp", publicBase).href;
-  if (!runtime.cardMode && !runtime.popoverId) {
+  if (!runtime.cardMode && !runtime.tokenInfoMode && !runtime.popoverId) {
     runtime.startupStep = "preparando as opções dos personagens";
     try {
       try { await OBR.contextMenu.remove(`${EXTENSION_ID}/character-menu`); } catch { /* remove o menu da versão anterior */ }

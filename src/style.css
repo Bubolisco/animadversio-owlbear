@@ -255,3 +255,85 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .card-highlight-stats { flex-basis: auto; width: 100%; min-width: 0; }
   .card-highlight-stat strong { font-size: 25px; }
 }
+
+/* Leitura e controles locais, inclusive dentro das janelas do Owlbear. */
+[hidden] { display: none !important; }
+.tabs, .sheet-tabs { scrollbar-width: thin; }
+.tab, .sheet-tab, .button { min-height: 40px; font-size: 14px; }
+.field, .check-line, .check-chip { font-size: 13px; }
+.field input, .field select, .target-control input { height: 44px; font-size: 15px; }
+.field textarea, .combat-form select, .equipment-field textarea, .narrative-field textarea { font-size: 15px; }
+.section-heading h2 { font-size: 22px; }
+.section-kicker, .eyebrow { font-size: 11px; }
+.subtle, .owner-help, .tiny-note { font-size: 13px; }
+.link-row strong { font-size: 15px; }
+.icon-button { min-width: 40px; height: 40px; font-size: 14px; }
+.roll-button strong { font-size: 15px; }
+.roll-button small, .roll-result small { font-size: 12px; }
+.roll-result strong, .combat-log-entry, .initiative-list strong { font-size: 14px; }
+.initiative-list small, .history-list time { font-size: 12px; }
+.empty-state p { font-size: 13px; }
+.local-view-controls { margin: 6px 0 12px; color: var(--muted); font-size: 13px; }
+.local-view-controls > summary { width: fit-content; padding: 5px 0; color: var(--gold); cursor: pointer; font-weight: 700; }
+.local-view-options { display: flex; flex-wrap: wrap; gap: 7px; padding: 8px 0; }
+.local-restore-button, .local-hide-button { min-height: 34px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; color: #d1c4b7; background: #211d1b; font-size: 12px; }
+.local-restore-button:hover, .local-hide-button:hover { border-color: #806543; color: var(--gold); }
+.local-panel-controls { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 36px; margin: 8px 0; }
+.local-panel-controls .text-button, .local-collapse-button { min-height: 34px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+.local-sheet-section.local-collapsed > :not(.local-panel-controls) { display: none !important; }
+.quick-search { position: relative; z-index: 25; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 7px 10px; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+.quick-search > label { color: var(--gold); font-weight: 700; }
+.quick-search input { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; color: #f3ece4; background: #211d1b; font-size: 15px; }
+.quick-search input:focus { outline: none; border-color: #93764b; box-shadow: 0 0 0 2px #93764b22; }
+.quick-search-results { position: absolute; top: calc(100% + 4px); right: 0; left: 0; display: grid; max-height: min(55vh, 420px); overflow: auto; padding: 6px; border: 1px solid #66533a; border-radius: 10px; background: #211d1b; box-shadow: 0 12px 28px #0009; }
+.quick-search-result { display: grid; gap: 3px; padding: 10px; border: 0; border-radius: 7px; color: #efe8df; text-align: left; background: transparent; }
+.quick-search-result:hover { background: #352a20; }
+.quick-search-result strong { color: var(--gold); font-size: 14px; }
+.quick-search-result span, .quick-search-empty { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.character-card { padding: clamp(15px, 3vw, 24px); }
+.card-header h1 { font-size: 28px; }
+.card-header p:last-child { font-size: 13px; }
+.card-tags .chip { font-size: 12px; }
+.card-section { margin-top: 18px; padding-top: 14px; }
+.card-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.card-section-heading > details { flex: 1 1 auto; min-width: 0; }
+.card-section-heading summary { padding: 4px 0; color: var(--gold); font-size: 14px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; cursor: pointer; }
+.card-section-heading details[open] summary { margin-bottom: 9px; }
+.card-section-content { min-width: 0; }
+.card-section-heading .local-hide-button { flex: 0 0 auto; }
+.mini-grid, .resource-list { gap: 8px; }
+.mini-grid > div, .resource-list > div { min-height: 42px; padding: 9px 11px; }
+.mini-grid span, .resource-list span { font-size: 13px; }
+.mini-grid strong, .resource-list strong { font-size: 18px; }
+.resource-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.card-equipment-list strong, .card-entry-heading strong { font-size: 15px; }
+.card-equipment-list p, .card-entry-card p, .card-note-text { font-size: 14px; line-height: 1.6; }
+.card-equipment-list small, .card-entry-card small { font-size: 12px; }
+.card-inventory-list { font-size: 14px; }
+.card-inventory-list small { font-size: 12px; }
+.card-entry-card { gap: 8px; padding: 12px; }
+.card-entry-heading .chip { font-size: 11px; }
+.card-highlight-stat { min-height: 92px; padding: 10px 7px; }
+.card-highlight-stat span { font-size: 11px; }
+.card-highlight-stat strong { font-size: 30px; }
+.card-highlight-stat small { font-size: 10px; }
+.inventory-entry-heading .field:first-child { grid-column: 1 / -1; }
+.inspect-token-button { white-space: nowrap; }
+.token-info-card { display: grid; gap: 10px; min-height: 100vh; padding: 18px; color: #efe8df; background: radial-gradient(ellipse at top right, #3a2923, #211d1b 65%); }
+.token-info-card .eyebrow { margin: 0; }
+.token-info-card h1 { margin: 0; font: 700 23px/1.2 "Literata", Georgia, serif; overflow-wrap: anywhere; }
+.token-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.token-info-grid > div { display: grid; gap: 5px; min-height: 58px; align-content: center; padding: 10px; border: 1px solid #66533a; border-radius: 9px; background: #17151488; }
+.token-info-grid span { color: var(--gold); font-size: 12px; font-weight: 700; }
+.token-info-grid strong { font-size: 19px; overflow-wrap: anywhere; }
+
+@media (max-width: 540px) {
+  .shell { padding: 12px 10px 30px; }
+  .quick-search { grid-template-columns: 1fr; gap: 5px; }
+  .resource-list { grid-template-columns: 1fr; }
+  .card-section-heading { flex-direction: column; }
+  .card-section-heading .local-hide-button { align-self: flex-start; }
+  .card-highlight-stat { min-height: 78px; }
+  .card-highlight-stat strong { font-size: 26px; }
+  .token-info-card { padding: 14px; }
+}
