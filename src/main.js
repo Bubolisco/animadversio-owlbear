@@ -5,6 +5,7 @@ const EXTENSION_ID = "com.animadversio.owlbear";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
+const CONDITION_ICON_KEY = `${EXTENSION_ID}/condition-icon`;
 const SETTINGS_KEY = `${EXTENSION_ID}/settings`;
 const PLAYER_PROFILE_KEY = `${EXTENSION_ID}/player-profile`;
 const BROADCAST_CHANNEL = `${EXTENSION_ID}/rolls`;
@@ -34,6 +35,7 @@ const LOCAL_SECTION_LABELS = {
   spells: "Feitiços",
   abilities: "Habilidades",
   weapons: "Armamentos",
+  rewards: "Recompensas",
 };
 
 const ATTRIBUTES = [
@@ -71,14 +73,26 @@ const CONDITIONS = [
   "Morto(a)",
 ];
 
+const CONDITION_ICON_FILES = {
+  "Assustado(a)": "Assustado(a).svg",
+  "Insano(a)": "Insano(a).svg",
+  "Exausto(a)": "Exausto(a).svg",
+  "Ferido(a)": "Ferido(a).svg",
+  Doente: "Doente.svg",
+  "Drogado(a)": "Drogado(a).svg",
+  "Viciado(a)": "Viciado(a).svg",
+  Inconsciente: "Inconsciente.svg",
+  "Morto(a)": "Morto(a).svg",
+};
+
 const CONDITION_EXPLANATIONS = {
   "Assustado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz SAN em 3 até ser tratado.",
   "Insano(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: obtém um novo trauma. A ficha não especifica o tratamento; consulte o Mestre.",
   "Exausto(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz EXE, MOB, HAB e ENE em 3 até ser tratado.",
   "Ferido(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz EXE, VIT e MOB em 3 até ser tratado.",
-  Doente: "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 3 até ser tratado.",
-  "Drogado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 6 até ser tratado.",
-  "Viciado(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: reduz todos os PDA e PDS em 9 até ser tratado.",
+  Doente: "Reduz em 3 cada recurso de ação e sobrevivência (VIT, SAN, EXE, ENE, MOB, FOR, MAL e HAB) até ser tratado.",
+  "Drogado(a)": "Reduz em 6 cada recurso de ação e sobrevivência (VIT, SAN, EXE, ENE, MOB, FOR, MAL e HAB) até ser tratado.",
+  "Viciado(a)": "Reduz em 9 cada recurso de ação e sobrevivência (VIT, SAN, EXE, ENE, MOB, FOR, MAL e HAB) até ser tratado.",
   Inconsciente: "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: fica incapacitado até ser tratado.",
   "Morto(a)": "Condições são penalidades que podem reduzir Pontos e Atributos até tratamento e cura. Efeito: obtém 3 tentativas de Sobrevida. Em cada tentativa, role 1D6; resultado 3 ou maior tem sucesso. A ficha não especifica tratamento; consulte o Mestre.",
 };
@@ -93,6 +107,8 @@ const ATTRIBUTE_EXPLANATIONS = {
 };
 
 const RESOURCE_EXPLANATIONS = {
+  VIT: "Vitalidade: usada como Vida. Definida por VIG: 0–2 = 9; 3–4 = 15; 5–6 = 21. O valor atual não pode ultrapassar esse máximo.",
+  SAN: "Sanidade: usada para Feitiços e questões de Narrativa. Definida por IND: 0–2 = 9; 3–4 = 15; 5–6 = 21. O valor atual não pode ultrapassar esse máximo.",
   MOB: "Mobilidade: usada para ações de movimento. Baseada em DES: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
   EXE: "Execução: usada para ações de combate comuns. Baseada em COG ou INT: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
   HAB: "Habilidade: usada para ações situacionais. Baseada em COG ou DES: 0–2 = 6; 3–4 = 9; 5–6 = 12.",
@@ -129,6 +145,7 @@ const VISIBLE_FIELDS = [
   ["level", "Nível"],
   ["HDC", "Habilidade de Combate (HDC)"],
   ["ND", "Nível de Dificuldade (ND)"],
+  ["MS", "Margem de Sucesso (MS)"],
   ["PDM", "Pontos de Melhoria (PDM)"],
   ["attributes", "Atributos"],
   ["VIT", "Vitalidade (VIT)"],
@@ -145,6 +162,7 @@ const VISIBLE_FIELDS = [
   ["phobia", "Nome da fobia"],
   ["trauma", "Nome do trauma"],
   ["weapons", "Armas/ataques e explicações"],
+  ["rewards", "Recompensas"],
   ["inventory", "Inventário"],
   ["background", "Antecedentes"],
   ["description", "Descrição"],
@@ -176,6 +194,7 @@ const EDIT_GROUPS = [
   ["resources", "Recursos (VIT, SAN, EXE etc.)"],
   ["combat", "Perfil de combate"],
   ["equipment", "Armas e ataques"],
+  ["rewards", "Recompensas"],
   ["inventory", "Inventário"],
   ["background", "Antecedentes"],
   ["description", "Descrição"],
@@ -188,7 +207,7 @@ const EDIT_GROUPS = [
 const DEFAULT_SETTINGS = { playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
-  schemaVersion: 2,
+  schemaVersion: 4,
   name,
   playerName: "",
   archetype: "",
@@ -197,7 +216,7 @@ const blankSheet = (name = "") => ({
   actorType: "",
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
   resources: { ...Object.fromEntries(RESOURCES.map(([key]) => [key, ""])), TDP: "" },
-  combat: { hdc: "", nd: "", exeMax: "", pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0, pendingEvasion: 0 },
+  combat: { hdc: "", nd: "", ms: "", exeMax: "", pendingSkip: 0, pendingND: 0, pendingTDP: 0, bonusTDP: 0, pendingReduction: 0, pendingAttack: 0, pendingAttackRound: 0, pendingDamage: 0, pendingDdc: 0, pendingEvasion: 0, rewardsClaimed: false },
   actionCosts: Object.fromEntries(COMBAT_ACTION_COSTS.map(({ key }) => [key, { resource: "EXE", amount: key === "attack" ? "2" : key === "help" ? "1" : "0" }])),
   modifiers: Object.fromEntries(ACTIONS.map((action) => [action.key, "0"])),
   weapons: [],
@@ -209,7 +228,10 @@ const blankSheet = (name = "") => ({
   abilities: [],
   psychology: { mania: "", phobia: "", trauma: "" },
   conditions: [],
-  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "TDP", "PDM", "level"],
+  conditionPenalties: {},
+  resourceCaps: {},
+  rewards: Array.from({ length: 6 }, () => ({ name: "", description: "" })),
+  visible: ["name", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"],
 });
 
 let runtime = {
@@ -260,6 +282,8 @@ let runtime = {
   rollToastIndex: 0,
   activeRollContext: null,
   startupStep: "preparando a extensão",
+  conditionIconSyncBusy: false,
+  conditionIconSyncRequested: false,
 };
 
 function normalizeInventoryItems(inventory) {
@@ -309,11 +333,12 @@ function normalizeSheet(sheet = {}) {
     : base.visible;
   const migratedVisibility = Number(sheet.schemaVersion) >= 2
     ? storedVisibility
-    : [...new Set([...storedVisibility, "HDC", "ND", "TDP", "PDM", "level"])];
+    : [...new Set([...storedVisibility, "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"])];
+  const visible = [...new Set([...migratedVisibility, ...(sheet.actorType === "enemy" ? ["rewards", "MS"] : [])])];
   const normalized = {
     ...base,
     ...sheet,
-    schemaVersion: 2,
+    schemaVersion: 4,
     actorType: Object.prototype.hasOwnProperty.call(sheet, "actorType") ? sheet.actorType : "player",
     attributes: { ...base.attributes, ...(sheet.attributes || {}) },
     resources: { ...base.resources, ...(sheet.resources || {}) },
@@ -327,7 +352,10 @@ function normalizeSheet(sheet = {}) {
     modifiers: { ...Object.fromEntries(ACTIONS.map((action) => [action.key, legacyModifier])), ...(sheet.modifiers || {}) },
     psychology: { ...base.psychology, ...(sheet.psychology || {}) },
     conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [],
-    visible: migratedVisibility,
+    conditionPenalties: sheet.conditionPenalties && typeof sheet.conditionPenalties === "object" ? structuredClone(sheet.conditionPenalties) : {},
+    resourceCaps: sheet.resourceCaps && typeof sheet.resourceCaps === "object" ? { ...sheet.resourceCaps } : {},
+    rewards: normalizeRewards(sheet.rewards),
+    visible,
     weapons: Array.isArray(sheet.weapons) ? sheet.weapons.slice(0, 2).map((weapon) => ({ name: "", damage: "1D6", rarity: "", description: "", ...(weapon && typeof weapon === "object" ? weapon : {}) })) : [],
     enemyAttacks: Array.isArray(sheet.enemyAttacks) ? sheet.enemyAttacks : [],
     inventory: normalizeInventoryItems(sheet.inventory),
@@ -350,7 +378,114 @@ function normalizeSheet(sheet = {}) {
   }
   if (normalized.archetype === "Guardiã(o)") normalized.archetype = "";
   if (normalized.combat.exeMax === "" && normalized.resources.EXE !== "") normalized.combat.exeMax = normalized.resources.EXE;
+  syncDerivedResources(normalized);
+  if (Number(sheet.schemaVersion || 0) < 4) {
+    for (const condition of normalized.conditions) applyConditionPenalty(normalized, condition);
+  }
   return normalized;
+}
+
+const CONDITION_PENALTIES = {
+  "Assustado(a)": { SAN: 3 },
+  "Exausto(a)": { EXE: 3, MOB: 3, HAB: 3, ENE: 3 },
+  "Ferido(a)": { EXE: 3, VIT: 3, MOB: 3 },
+  Doente: { allActionSurvivalResources: 3 },
+  "Drogado(a)": { allActionSurvivalResources: 6 },
+  "Viciado(a)": { allActionSurvivalResources: 9 },
+};
+
+const ACTION_SURVIVAL_RESOURCES = RESOURCES.map(([key]) => key).filter((key) => key !== "PDM");
+
+function derivedResourceCap(key, attributes = {}) {
+  const scoreBand = (score, lowBand = 0) => {
+    if (score === "" || score === null || score === undefined) return null;
+    const value = Number(score);
+    if (!Number.isFinite(value)) return null;
+    if (value >= lowBand && value <= 2) return 0;
+    if (value >= 3 && value <= 4) return 1;
+    if (value >= 5 && value <= 6) return 2;
+    return null;
+  };
+  if (key === "VIT") { const band = scoreBand(attributes.VIG); return band === null ? null : [9, 15, 21][band]; }
+  if (key === "SAN") { const band = scoreBand(attributes.IND); return band === null ? null : [9, 15, 21][band]; }
+  if (key === "MOB") { const band = scoreBand(attributes.DES); return band === null ? null : [6, 9, 12][band]; }
+  if (key === "EXE") {
+    const scores = [attributes.COG, attributes.INT].map((value) => scoreBand(value)).filter((value) => value !== null);
+    return scores.length ? [6, 9, 12][Math.max(...scores)] : null;
+  }
+  if (key === "HAB") {
+    const scores = [attributes.COG, attributes.DES].map((value) => scoreBand(value)).filter((value) => value !== null);
+    return scores.length ? [6, 9, 12][Math.max(...scores)] : null;
+  }
+  if (key === "HDC") return null;
+  if (key === "FOR") { const band = scoreBand(attributes.SOR, 1); return band === null ? null : [6, 9, 12][band]; }
+  return null;
+}
+
+function syncDerivedResources(sheet) {
+  sheet.resourceCaps ||= {};
+  for (const key of ["VIT", "SAN", "MOB", "EXE", "HAB", "FOR"]) {
+    const cap = derivedResourceCap(key, sheet.attributes);
+    if (cap === null) continue;
+    const currentValue = sheet.resources[key];
+    const previousCap = Number(sheet.resourceCaps[key]);
+    if (currentValue === "" || currentValue === null || currentValue === undefined) {
+      sheet.resources[key] = String(cap);
+    } else if (Number.isFinite(previousCap) && Number(currentValue) >= previousCap) {
+      sheet.resources[key] = String(cap);
+    } else if (Number(currentValue) > cap) {
+      sheet.resources[key] = String(cap);
+    }
+    sheet.resourceCaps[key] = String(cap);
+  }
+}
+
+function setResourceValue(sheet, key, value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return;
+  const cap = derivedResourceCap(key, sheet.attributes);
+  sheet.resources[key] = String(Math.max(0, Math.min(cap ?? Number.MAX_SAFE_INTEGER, numeric)));
+}
+
+function applyConditionPenalty(sheet, condition) {
+  if (!CONDITION_PENALTIES[condition]) return;
+  sheet.conditionPenalties ||= {};
+  const applied = sheet.conditionPenalties[condition] ||= {};
+  const penalties = CONDITION_PENALTIES[condition];
+  const expandedPenalties = penalties.allActionSurvivalResources
+    ? Object.fromEntries(ACTION_SURVIVAL_RESOURCES.map((key) => [key, penalties.allActionSurvivalResources]))
+    : penalties;
+  for (const [key, amount] of Object.entries(expandedPenalties)) {
+    if (Object.hasOwn(applied, key)) continue;
+    const current = Number(sheet.resources?.[key]);
+    if (!Number.isFinite(current) || sheet.resources[key] === "") continue;
+    const reduction = Math.min(Math.max(0, current), amount);
+    sheet.resources[key] = String(current - reduction);
+    applied[key] = reduction;
+  }
+}
+
+function applyActiveConditionPenalties(sheet) {
+  for (const condition of sheet.conditions || []) applyConditionPenalty(sheet, condition);
+}
+
+function removeConditionPenalty(sheet, condition) {
+  const applied = sheet.conditionPenalties?.[condition];
+  if (!applied) return;
+  for (const [key, amount] of Object.entries(applied)) {
+    const current = Number(sheet.resources?.[key]);
+    if (!Number.isFinite(current) || sheet.resources[key] === "") continue;
+    const cap = derivedResourceCap(key, sheet.attributes);
+    sheet.resources[key] = String(Math.min(cap ?? Infinity, current + Number(amount || 0)));
+  }
+  delete sheet.conditionPenalties[condition];
+}
+
+function normalizeRewards(rewards) {
+  return Array.from({ length: 6 }, (_, index) => {
+    const reward = Array.isArray(rewards) ? rewards[index] : null;
+    return { name: String(reward?.name ?? ""), description: String(reward?.description ?? "") };
+  });
 }
 
 const app = document.querySelector("#app");
@@ -471,6 +606,7 @@ function getPublishedMs() {
 }
 
 function rollOutcome(roll) {
+  if (roll?.rollType === "reward") return "RECOMPENSA";
   if (roll?.rollType === "damage") return "DANO ROLADO";
   if (roll?.isTargetRoll || roll?.rollType === "ms") return "MARGEM DEFINIDA";
   if (roll?.target === undefined || roll?.target === null || roll?.target === "") return "ROLAGEM";
@@ -556,10 +692,22 @@ function cardSection(section, title, content, { defaultCollapsed = false } = {})
 }
 
 function renderLocalViewControls() {
-  const hiddenSections = runtime.localView.hidden;
-  const hiddenMarkup = hiddenSections.length
-    ? hiddenSections.map((section) => `<button type="button" class="local-restore-button eye-toggle" data-local-restore="${htmlEscape(section)}" title="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente" aria-label="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente">${restoreEyeIcon()}</button>`).join("")
-    : `<span class="subtle">Você ainda não ocultou nenhuma seção.</span>`;
+  const visibleSections = runtime.cardMode || runtime.openTab === "card"
+    ? new Set(["identity", "highlights", "combat", "attributes", "resources", "conditions", "psychology", "inventory", "inventoryOlder", "background", "description", "spells", "abilities", "weapons", "rewards"])
+    : runtime.openTab === "sheet"
+      ? new Set(runtime.sheetSection === "data"
+        ? ["sheet-data", "identity", "highlights", "attributes", "resources", "combat", "conditions", "psychology"]
+        : runtime.sheetSection === "inventory" ? ["inventory"]
+          : runtime.sheetSection === "background" ? ["background"]
+            : runtime.sheetSection === "description" ? ["description"]
+              : runtime.sheetSection === "spells" ? ["spells"]
+                : runtime.sheetSection === "abilities" ? ["abilities"]
+                  : runtime.sheetSection === "weapons" ? ["weapons"]
+                    : runtime.sheetSection === "rewards" ? ["rewards"] : [])
+      : runtime.openTab === "inventory" ? new Set(["inventory"]) : new Set();
+  const hiddenSections = runtime.localView.hidden.filter((section) => visibleSections.has(section));
+  if (!hiddenSections.length) return "";
+  const hiddenMarkup = hiddenSections.map((section) => `<button type="button" class="local-restore-button eye-toggle" data-local-restore="${htmlEscape(section)}" title="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente" aria-label="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente">${restoreEyeIcon()}</button>`).join("");
   return `<details class="local-view-controls"><summary>Minha visualização · ${hiddenSections.length} oculta(s)</summary><div class="local-view-options">${hiddenMarkup}</div></details>`;
 }
 
@@ -578,14 +726,14 @@ function renderTokenInfo() {
     if (!publicField(key) || isLocallyHidden(localSection) || value === undefined || value === null || String(value).trim() === "") return;
     fields.push(`<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`);
   };
-  add("name", "Nome", sheet.name || item.name, "identity");
+  fields.push(`<div><span>Tipo</span><strong>${htmlEscape(actorTypeLabel(sheet.actorType))}</strong></div>`);
   add("race", "Raça", sheet.race, "identity");
   add("archetype", "Arquétipo", sheet.archetype, "identity");
   add("level", "Nível", sheet.level, "identity");
   add("VIT", "VIT", sheet.resources?.VIT, "resources");
   if (sheet.actorType === "enemy") {
     add("ND", "ND", sheet.combat?.nd, "combat");
-    add("ND", "MS", sheet.combat?.nd !== "" ? `1D6 + (${sheet.combat.nd} × 3)` : "—", "combat");
+    add("MS", "MS", sheet.combat?.ms !== "" ? sheet.combat?.ms : sheet.combat?.nd !== "" ? `1D6 + (${sheet.combat.nd} × 3)` : "—", "combat");
   } else {
     add("HDC", "HDC", sheet.combat?.hdc, "combat");
   }
@@ -618,6 +766,11 @@ async function setupHoverInspector(publicBase) {
     icons: [{ icon: iconUrl, label: "Examinar token", filter: { activeTools: [HOVER_TOOL_ID] } }],
     onToolMove(_context, event) {
       const target = event.target;
+      if (runtime.hoverPopoverId) {
+        cancelHoverTimer();
+        void closeHoverPopover();
+        return;
+      }
       if (!target || target.layer !== "CHARACTER") {
         cancelHoverTimer();
         return;
@@ -644,14 +797,13 @@ async function setupHoverInspector(publicBase) {
             anchorReference: "POSITION",
             anchorOrigin: { horizontal: "RIGHT", vertical: "CENTER" },
             transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
-            disableClickAway: true,
             marginThreshold: 12,
           });
         } catch (error) {
           runtime.hoverPopoverId = "";
           console.warn("Não foi possível abrir o inspetor do token", error);
         }
-      }, 3000);
+      }, 1000);
     },
     onDeactivate() {
       cancelHoverTimer();
@@ -705,6 +857,7 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
   (sheet.spells || []).forEach((entry) => addSheet("spells", entry.name || "Feitiço", `${entry.category || ""} ${entry.description || ""} ${entry.effect || ""}`, "spells"));
   (sheet.abilities || []).forEach((entry) => addSheet("abilities", entry.name || "Habilidade", `${entry.type || ""} ${entry.description || ""} ${entry.effect || ""}`, "abilities"));
   (sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || []).forEach((entry) => addSheet("weapons", entry.name || "Armamento", `${entry.damage || ""} ${entry.description || ""}`, "weapons"));
+  (sheet.rewards || []).forEach((entry, index) => addSheet("rewards", entry.name || `Recompensa ${index + 1}`, entry.description || "", "rewards"));
   return entries;
 }
 
@@ -917,6 +1070,11 @@ function renderInventoryEditor(sheet, record) {
   }).join("")}</div>`;
 }
 
+function renderRewardsEditor(sheet, record) {
+  const editable = canEditField("rewards", record);
+  return `<p class="subtle">Cadastre seis recompensas possíveis. Ao derrotar este inimigo, o sistema rola 1D6 e acrescenta o item sorteado ao inventário de quem o derrotou.</p><div class="entry-editor-list rewards-editor-list">${normalizeRewards(sheet.rewards).map((reward, index) => `<article class="sheet-entry-editor reward-entry-editor"><div class="section-kicker">RESULTADO ${index + 1} NO D6</div><label class="field"><span>Nome da recompensa</span><input data-reward-field="name" data-reward-index="${index}" value="${htmlEscape(reward.name)}" ${editable ? "" : "disabled"} placeholder="Ex.: Analgésico" /></label><label class="field narrative-field"><span>Descrição ou efeito</span><textarea data-reward-field="description" data-reward-index="${index}" ${editable ? "" : "disabled"} placeholder="Detalhes do item ou efeito temporário.">${htmlEscape(reward.description)}</textarea></label></article>`).join("")}</div>`;
+}
+
 function renderSpellEditor(sheet, record) {
   const editable = canEditField("spells", record);
   if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
@@ -1011,8 +1169,8 @@ function getCardStats(sheet, visibleOnly = false) {
     const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}><span>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("resources", "Recursos", content));
   }
-  if (sheet.actorType !== "enemy" && show("conditions") && sheet.conditions?.length) {
-    sections.push(cardSection("conditions", "Condições", `<div class="chips">${sheet.conditions.map((condition) => `<span class="chip condition" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição.")}" tabindex="0" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição."}`)}">${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
+  if (show("conditions") && sheet.conditions?.length) {
+    sections.push(cardSection("conditions", "Condições", `<div class="chips condition-icon-list">${sheet.conditions.map((condition) => `<span class="chip condition" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição.")}" tabindex="0" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition] || "Consulte o Mestre para conhecer os efeitos desta condição."}`)}">${CONDITION_ICON_FILES[condition] ? `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}" alt="" loading="lazy" />` : ""}${htmlEscape(condition)}</span>`).join("")}</div>`, { defaultCollapsed: true }));
   }
   const psychology = [
     ["mania", "Mania", sheet.psychology?.mania],
@@ -1043,6 +1201,11 @@ function getCardStats(sheet, visibleOnly = false) {
     const content = `<div class="card-entry-list">${sheet.abilities.map((ability) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(ability.name || "Habilidade sem nome")}</strong><span class="chip">${htmlEscape(ability.type || "Ativa")}${ability.hab !== "" ? ` · HAB ${htmlEscape(ability.hab)}` : ""}</span></div>${ability.owned ? `<small class="card-entry-costs">Adquirida</small>` : ""}${ability.test ? `<small>Teste: ${htmlEscape(ability.test)}</small>` : ""}${ability.description ? `<p>${htmlEscape(ability.description)}</p>` : ""}${ability.effect ? `<p><strong>Efeito:</strong> ${htmlEscape(ability.effect)}</p>` : ""}</article>`).join("")}</div>`;
     sections.push(cardSection("abilities", "Habilidades", content, { defaultCollapsed: true }));
   }
+  if (sheet.actorType === "enemy" && show("rewards") && sheet.rewards?.some((reward) => reward.name.trim())) {
+    const rewards = normalizeRewards(sheet.rewards).filter((reward) => reward.name.trim());
+    const content = `<p class="subtle">Ao derrotar este inimigo, role 1D6 para sortear uma recompensa.</p><ol class="card-rewards-list">${rewards.map((reward, index) => `<li><span class="reward-roll">${index + 1}</span><span><strong>${htmlEscape(reward.name)}</strong>${reward.description ? `<small>${htmlEscape(reward.description)}</small>` : ""}</span></li>`).join("")}</ol>`;
+    sections.push(cardSection("rewards", "Recompensas", content, { defaultCollapsed: true }));
+  }
   const equipment = sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || [];
   if (show("weapons") && equipment.length) {
     const content = `<div class="card-equipment-list">${equipment.map((entry) => `<article><strong>${htmlEscape(entry.name)} · ${htmlEscape(entry.damage)}${entry.rarity && sheet.actorType !== "enemy" ? ` · ${htmlEscape(entry.rarity)}` : ""}</strong>${entry.description ? `<p>${htmlEscape(entry.description)}</p>` : ""}${sheet.actorType === "enemy" && entry.sanLoss ? `<small>Perda de SAN: ${htmlEscape(entry.sanLoss)}</small>` : ""}</article>`).join("")}</div>`;
@@ -1061,9 +1224,7 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const highlightStats = [
     ["VIT", "VIT", "Vitalidade", sheet.resources?.VIT],
     ...(sheet.actorType === "enemy" ? [] : [["SAN", "SAN", "Sanidade", sheet.resources?.SAN]]),
-    sheet.actorType === "enemy"
-      ? ["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd]
-      : ["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc],
+    ...(sheet.actorType === "enemy" ? [["ND", "ND", "Nível de Dificuldade", sheet.combat?.nd], ["MS", "MS", "Margem de Sucesso", sheet.combat?.ms]] : [["HDC", "HDC", "Habilidade de Combate", sheet.combat?.hdc]]),
     ["TDP", "TDP", "Taxa de Proteção", sheet.resources?.TDP],
     ...(sheet.actorType === "enemy" ? [] : [["PDM", "PDM", "Pontos de Melhoria", sheet.resources?.PDM]]),
     ["level", "NÍVEL", "Nível", sheet.level],
@@ -1074,7 +1235,8 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
       return `<div class="card-highlight-stat${explanation ? " help-tooltip" : ""}" ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : `title="${htmlEscape(label)}"`}><span>${shortLabel}</span><strong>${htmlEscape(value === "" || value === undefined || value === null ? "—" : value)}</strong><small>${label}</small></div>`;
     }).join("")}</div>`
     : "";
-  const identityContent = `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header></div>${tags ? `<div class="card-tags">${tags}</div>` : ""}`;
+  const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
+  const identityContent = `<div class="card-topline"><header class="card-header"><div class="system-logo-frame card-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">ANIMADVERSIO${archetype ? ` · ${htmlEscape(archetype)}` : ""}</p><h1>${htmlEscape(displayName)}</h1>${playerName ? `<p>${htmlEscape(playerName)}</p>` : ""}</div></header>${conditionMarkup}</div>${tags ? `<div class="card-tags">${tags}</div>` : ""}`;
   return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
 
@@ -1177,7 +1339,7 @@ function render() {
 
   app.innerHTML = `
     <div class="shell">
-      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div><div class="publisher-mark"><img src="./logo-bubo.svg" alt="Logo da Bubô" /><span>Bubô</span></div></div><div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (3 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
+      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (1 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "inventory" ? "active" : ""}" data-tab="inventory">Inventário</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${renderQuickSearch(runtime.sheet, record, selected, false)}
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
@@ -1187,20 +1349,20 @@ function render() {
         ${!actorType ? `<div class="empty-state"><span>Escolha primeiro o tipo de ficha</span><p>Depois de escolher, os campos da ficha e o vínculo com o token ficam disponíveis.</p></div>` : ""}
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
-        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : ""}</div>
+        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
         ${localPanelControls("sheet-data")}
         <div class="section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><h2>Destaques da ficha</h2></div></div>
-         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, className: "highlight-input", editGroup: "resources" }) : ""}${isEnemy ? inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 1, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND }) : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
+         <div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${!isEnemy ? inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN }) : ""}${isEnemy ? `${inputField("Nível de Dificuldade (ND)", "combat.nd", runtime.sheet.combat.nd, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}${inputField("Margem de Sucesso (MS)", "combat.ms", runtime.sheet.combat.ms, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.ND })}` : inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${!isEnemy ? inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM }) : ""}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><h2>Identificação</h2></div><span class="tiny-note">Salvamento automático</span></div>
          <div class="form-grid identity-grid">${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity" })}${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity" }) : ""}${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity" })}${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity" })}</div>
         <div class="section-heading"><div><span class="section-kicker">PERFIL DE COMBATE</span><h2>Dados de combate</h2></div></div>
-        ${isEnemy ? `<p class="subtle">A MS usada contra este Inimigo é rolada como 1D6 + (ND × 3).</p>` : ""}
+        ${isEnemy ? `<p class="subtle">Se a MS estiver preenchida, ela será usada como consta na carta do inimigo. Se ficar vazia, o sistema calcula 1D6 + (ND × 3).</p>` : ""}
         ${!isEnemy ? renderActionCostEditor(runtime.sheet, record) : ""}
         ${isEnemy ? `<label class="field equipment-field"><span>Ataques do inimigo (uma linha: nome | dano | perda de SAN | explicação)</span><textarea data-field="attacksText" data-edit-group="equipment" ${canEditField("equipment", record) ? "" : "disabled"}>${htmlEscape(attackText)}</textarea><p class="subtle">A perda de SAN é aplicada quando o ataque acerta. O dano usa o SDL e o TDP do alvo.</p></label>` : ""}
-        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
+        ${!isEnemy ? `<div class="section-heading"><div><span class="section-kicker">VALORES DA FICHA</span><h2>Atributos</h2></div></div><div class="form-grid attribute-grid">${ATTRIBUTES.map(([key, label]) => `<div ${tooltipAttributes(ATTRIBUTE_EXPLANATIONS[key])}>${inputField(`${label} (${key})`, `attributes.${key}`, runtime.sheet.attributes[key], { type: "number", min: 0, max: 6, step: 1, editGroup: "attributes" })}</div>`).join("")}</div><div class="section-heading"><div><span class="section-kicker">TRAÇOS PSICOLÓGICOS</span><h2>Mania, fobia e trauma</h2></div></div><div class="form-grid identity-grid">${inputField("Nome da mania", "psychology.mania", runtime.sheet.psychology.mania, { editGroup: "identity" })}${inputField("Nome da fobia", "psychology.phobia", runtime.sheet.psychology.phobia, { editGroup: "identity" })}${inputField("Nome do trauma", "psychology.trauma", runtime.sheet.psychology.trauma, { className: "wide", editGroup: "identity" })}</div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">VALORES ATUAIS</span><h2>Recursos</h2></div></div>
-        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
+        <div class="form-grid resource-grid">${resourceFields.map(([key, label]) => inputField(label, `resources.${key}`, runtime.sheet.resources[key], { type: "number", min: 0, max: derivedResourceCap(key, runtime.sheet.attributes) ?? undefined, step: 1, editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS[key] || "" })).join("")}</div>
         <div class="section-heading"><div><span class="section-kicker">ESTADO</span><h2>Condições</h2></div></div>
         <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip condition-tooltip" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition])}" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition]}`)}"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
         <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><h2>O que o Mestre mostra</h2></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
@@ -1242,6 +1404,11 @@ function render() {
           <p class="subtle">Cadastre até dois armamentos, com nome, dano, raridade e regras especiais. Os dados aparecem na carta se o Mestre liberar essa seção.</p>
           ${renderWeaponEditor(runtime.sheet, record)}
         </div>` : ""}
+        ${isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "rewards" ? "active" : ""} ${localSectionIsCollapsed("rewards") ? "local-collapsed" : ""}" data-sheet-panel="rewards" ${localSectionAttributes("rewards")}>
+          ${localPanelControls("rewards")}
+          <div class="section-heading"><div><span class="section-kicker">ESPÓLIOS</span><h2>Recompensas</h2></div></div>
+          ${renderRewardsEditor(runtime.sheet, record)}
+        </div>` : ""}
       </section>
       <section class="tab-panel local-sheet-section ${runtime.openTab === "inventory" ? "active" : ""} ${localSectionIsCollapsed("inventory") ? "local-collapsed" : ""}" data-panel="inventory" data-type-selected="${actorType ? "true" : "false"}" ${localSectionAttributes("inventory")}>
         ${localPanelControls("inventory")}
@@ -1280,7 +1447,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Bubô · Criação de SrBubolisco · v0.5.5</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.6</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -1346,6 +1513,7 @@ function bindEvents() {
     else if (input.dataset.field === "attacksText") runtime.sheet.enemyAttacks = parseEnemyAttacks(input.value);
     else if (input.dataset.field === "actorType") {
       runtime.sheet.actorType = input.value;
+      if (input.value !== "enemy" && runtime.sheetSection === "rewards") runtime.sheetSection = "data";
       if (input.value === "enemy") {
         runtime.sheet.combat.hdc = "";
         runtime.sheet.combat.exeMax = "";
@@ -1358,7 +1526,37 @@ function bindEvents() {
       return;
     }
     else if (key) {
-      runtime.sheet[group][key] = input.value;
+      let value = input.value;
+      if (input.type === "number" && value !== "") {
+        const number = Number(value);
+        if (group === "attributes") value = String(Math.max(0, Math.min(6, Math.floor(number))));
+        else if (group === "resources") {
+          const cap = derivedResourceCap(key, runtime.sheet.attributes);
+          value = String(Math.max(0, Math.min(cap ?? Number.MAX_SAFE_INTEGER, number)));
+        } else if (group === "combat") value = String(Math.max(0, number));
+        input.value = value;
+      }
+      runtime.sheet[group][key] = value;
+      if (group === "resources") {
+        document.querySelectorAll(`[data-field="resources.${key}"]`).forEach((resourceInput) => { resourceInput.value = value; });
+      }
+      if (group === "attributes") {
+        syncDerivedResources(runtime.sheet);
+        for (const resourceKey of ["VIT", "SAN", "MOB", "EXE", "HAB", "FOR"]) {
+          const cap = derivedResourceCap(resourceKey, runtime.sheet.attributes);
+          document.querySelectorAll(`[data-field="resources.${resourceKey}"]`).forEach((resourceInput) => {
+            if (cap !== null) resourceInput.max = String(cap);
+            resourceInput.value = runtime.sheet.resources[resourceKey] ?? "";
+          });
+        }
+      }
+      if (group === "attributes" || group === "resources") {
+        applyActiveConditionPenalties(runtime.sheet);
+        document.querySelectorAll('[data-field^="resources."]').forEach((resourceInput) => {
+          const resourceKey = resourceInput.dataset.field.split(".")[1];
+          resourceInput.value = runtime.sheet.resources[resourceKey] ?? "";
+        });
+      }
       if (input.dataset.field === "resources.EXE" && input.value !== "") {
         const exeValue = Number(input.value);
         const exeMaximum = Number(runtime.sheet.combat.exeMax);
@@ -1399,6 +1597,13 @@ function bindEvents() {
     const item = runtime.sheet.inventory[Number(input.dataset.inventoryIndex)];
     if (!item) return;
     item[input.dataset.inventoryField] = input.value;
+    scheduleSave();
+  }));
+  document.querySelectorAll("[data-reward-field]").forEach((input) => input.addEventListener(input.tagName === "TEXTAREA" ? "input" : "input", () => {
+    if (!canEditField("rewards")) { render(); return; }
+    const reward = runtime.sheet.rewards[Number(input.dataset.rewardIndex)];
+    if (!reward) return;
+    reward[input.dataset.rewardField] = input.value;
     scheduleSave();
   }));
   document.querySelectorAll("[data-add-inventory-item]").forEach((button) => button.addEventListener("click", () => {
@@ -1482,6 +1687,13 @@ function bindEvents() {
     runtime.sheet.conditions = input.checked
       ? [...new Set([...runtime.sheet.conditions, condition])]
       : runtime.sheet.conditions.filter((entry) => entry !== condition);
+    if (input.checked) applyConditionPenalty(runtime.sheet, condition);
+    else removeConditionPenalty(runtime.sheet, condition);
+    document.querySelectorAll('[data-field^="resources."]').forEach((resourceInput) => {
+      const key = resourceInput.dataset.field.split(".")[1];
+      resourceInput.value = runtime.sheet.resources[key] ?? "";
+    });
+    render();
     scheduleSave();
   }));
 
@@ -1631,8 +1843,8 @@ function bindEvents() {
     const button = event.currentTarget;
     try {
       await OBR.tool.activateMode(HOVER_TOOL_ID, HOVER_MODE_ID);
-      runtime.notice = "Examinar token está ativo. Mantenha o cursor sobre uma peça por 3 segundos.";
-      button.textContent = "Passe sobre o token por 3 s";
+      runtime.notice = "Examinar token está ativo. Mantenha o cursor sobre uma peça por 1 segundo.";
+      button.textContent = "Passe sobre o token por 1 s";
     } catch (error) {
       console.warn("Não foi possível ativar Examinar token", error);
       runtime.notice = "Ative Examinar token pela barra de ferramentas da mesa e mantenha o cursor sobre uma peça.";
@@ -1802,6 +2014,65 @@ function applyCharacterLabel(item, sheet) {
     .build();
   item.text = labelImage.text;
   item.textItemType = labelImage.textItemType;
+}
+
+async function syncConditionIcons(sceneItems, publicBase) {
+  if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+  if (runtime.conditionIconSyncBusy) {
+    runtime.conditionIconSyncRequested = true;
+    return;
+  }
+  runtime.conditionIconSyncBusy = true;
+  try {
+    const characters = sceneItems.filter((item) => item.layer === "CHARACTER" && item.type === "IMAGE" && item.metadata?.[META_KEY]?.sheet);
+    const active = new Map();
+    for (const character of characters) {
+      const sheet = normalizeSheet(character.metadata[META_KEY].sheet);
+      for (const condition of sheet.conditions) {
+        if (CONDITION_ICON_FILES[condition]) active.set(`${character.id}:${condition}`, { character, condition });
+      }
+    }
+    const existing = sceneItems.filter((item) => item.metadata?.[CONDITION_ICON_KEY]);
+    const existingByKey = new Map(existing.map((item) => [`${item.metadata[CONDITION_ICON_KEY].tokenId}:${item.metadata[CONDITION_ICON_KEY].condition}`, item]));
+    const remove = existing.filter((item) => !active.has(`${item.metadata[CONDITION_ICON_KEY].tokenId}:${item.metadata[CONDITION_ICON_KEY].condition}`));
+    if (remove.length) await OBR.scene.items.deleteItems(remove.map((item) => item.id));
+    const additions = [];
+    for (const [key, { character, condition }] of active) {
+      if (existingByKey.has(key)) continue;
+      const file = CONDITION_ICON_FILES[condition];
+      const iconWidth = 64;
+      const characterWidth = (Number(character.image?.width) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.x) || 1);
+      const characterHeight = (Number(character.image?.height) || 1) / (Number(character.grid?.dpi) || 1) * Math.abs(Number(character.scale?.y) || 1);
+      const iconScale = 0.42;
+      const iconGap = 0.08;
+      const tokenId = character.id;
+      const conditionIndex = [...active.keys()].filter((entry) => entry.startsWith(`${tokenId}:`)).indexOf(key);
+      const position = {
+        x: Number(character.position?.x || 0) + characterWidth / 2 + iconScale / 2 + iconGap,
+        y: Number(character.position?.y || 0) - characterHeight / 2 + iconScale / 2 + conditionIndex * (iconScale + iconGap),
+      };
+      const badge = buildImage({ url: new URL(`conditions/${encodeURIComponent(file)}`, publicBase).href, width: iconWidth, height: iconWidth }, { dpi: iconWidth, offset: { x: iconWidth / 2, y: iconWidth / 2 } })
+        .id(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`)
+        .position(position)
+        .scale({ x: iconScale, y: iconScale })
+        .layer("ATTACHMENT")
+        .attachedTo(character.id)
+        .disableHit(true)
+        .disableAutoZIndex(true)
+        .build();
+      badge.metadata = { ...(badge.metadata || {}), [CONDITION_ICON_KEY]: { tokenId: character.id, condition } };
+      additions.push(badge);
+    }
+    if (additions.length) await OBR.scene.items.addItems(additions);
+  } catch (error) {
+    console.warn("Não foi possível atualizar os ícones de condição nos tokens", error);
+  } finally {
+    runtime.conditionIconSyncBusy = false;
+    if (runtime.conditionIconSyncRequested) {
+      runtime.conditionIconSyncRequested = false;
+      void OBR.scene.items.getItems().then((items) => syncConditionIcons(items, publicBase)).catch((error) => console.warn("Não foi possível sincronizar os ícones de condição", error));
+    }
+  }
 }
 
 function characterLabelText(sheet, fallbackName = "") {
@@ -2174,13 +2445,15 @@ async function resolveCombatAction() {
     const target = combatants.find((entry) => entry.item.id === document.querySelector("#combat-target")?.value);
     const actionType = document.querySelector("#combat-action")?.value || "attack";
     if (!actor || !target) throw new Error("Escolha quem age e qual será o alvo.");
-    runtime.activeRollContext = { ...combatantIdentity(actor), targetName: actorName(target) };
+    runtime.activeRollContext = { ...combatantIdentity(actor), actorItemId: actor.item.id, targetName: actorName(target) };
     if (!state.order?.length) throw new Error("O mestre precisa rolar a iniciativa antes de começar as ações de combate.");
     if (state.order[state.currentIndex]?.itemId !== actor.item.id) throw new Error("Só o personagem que está no turno atual pode agir. O mestre pode avançar a ordem dos turnos.");
     if (runtime.role !== "GM" && (actor.sheet.actorType === "enemy" || actor.record.ownerPlayerId !== runtime.playerId)) throw new Error("Você só pode resolver ações do seu próprio personagem. O mestre controla inimigos e NPCs sem jogador vinculado.");
     const turnEntry = state.order[state.currentIndex];
     const actionLimit = actor.sheet.actorType === "enemy" ? 1 : 2;
     const actionPoints = actionType === "spell" ? 2 : 1;
+    if (actor.sheet.conditions.includes("Inconsciente") || actor.sheet.conditions.includes("Morto(a)")) throw new Error(`${actorName(actor)} não pode agir enquanto estiver ${actor.sheet.conditions.includes("Morto(a)") ? "morto(a)" : "inconsciente"}.`);
+    if (["Doente", "Drogado(a)", "Viciado(a)"].some((condition) => actor.sheet.conditions.includes(condition))) throw new Error(`${actorName(actor)} perdeu os pontos de ação e de sobrevivência pela condição atual.`);
     if ((Number(turnEntry.actionsUsed) || 0) + actionPoints > actionLimit) throw new Error(`Esta ação custa ${actionPoints} ponto(s) de ação e este combatente já usou ${turnEntry.actionsUsed || 0}/${actionLimit} neste turno.`);
     const usingExtraAttack = actionType === "attack" && Number(turnEntry.attacksUsed) > 0 && Number(actor.sheet.combat.pendingAttack) > 0 && Number(actor.sheet.combat.pendingAttackRound) <= Number(state.round);
     if (actionType === "attack" && Number(turnEntry.attacksUsed) > 0 && !usingExtraAttack) throw new Error("A ficha permite um ataque a um inimigo por turno. Use a outra ação para Autodefesa, Ajuda, uma Habilidade ou um Feitiço.");
@@ -2238,6 +2511,12 @@ async function resolveCombatAction() {
 
 function rollEnemyMS(enemy) {
   const baseND = Number(enemy.sheet.combat.nd);
+  const fixedMS = Number(enemy.sheet.combat.ms);
+  if (enemy.sheet.combat.ms !== "" && Number.isFinite(fixedMS)) {
+    const result = { die: null, nd: baseND, total: fixedMS, fixed: true, dice: { dice: [] } };
+    void publishRollToast({ rollType: "ms", isTargetRoll: true, action: `MS de ${actorName(enemy)}`, playerName: runtime.activeRollContext?.playerName || runtime.playerName, characterName: actorName(enemy), dice: [], total: result.total, formula: `MS cadastrada na ficha = ${result.total}` });
+    return result;
+  }
   if (enemy.sheet.combat.nd === "" || !Number.isFinite(baseND) || baseND < 0) throw new Error("Preencha o Nível de Dificuldade (ND) do inimigo na aba Ficha para calcular a Margem de Sucesso (MS = 1D6 + ND × 3).");
   const reduction = Number(enemy.sheet.combat.pendingND) || 0;
   const nd = Math.max(0, baseND - reduction);
@@ -2254,6 +2533,10 @@ function rollEnemyMS(enemy) {
     formula: `1D6 (${die}) + ND ${nd} × 3 = ${result.total}`,
   });
   return result;
+}
+
+function enemyMSDescription(ms) {
+  return ms.fixed ? `MS cadastrada na ficha = ${ms.total}` : `MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}`;
 }
 
 function rollActionCheck(combatant, attribute, target, modifierKey) {
@@ -2356,7 +2639,7 @@ function applyWeaponTrigger(actor, target, trigger, rawDamage, state) {
   if (convertedResource) {
     const amount = Number(convertedResource[1]) || 0;
     const resource = convertedResource[2].toUpperCase();
-    actor.sheet.resources[resource] = String((Number(actor.sheet.resources[resource]) || 0) + amount);
+    setResourceValue(actor.sheet, resource, (Number(actor.sheet.resources[resource]) || 0) + amount);
     combatLog(state, `${actorName(actor)} recuperou ${amount} ${resource} pelo efeito da arma.`);
   }
   combatLog(state, `Bônus de ${actorName(actor)} (${trigger.threshold}+): ${effect}${result !== rawDamage ? ` · dano ajustado para ${Math.floor(result)}` : ""}.`);
@@ -2391,7 +2674,8 @@ function applyLocalizedEffect(target, location, state) {
   return { bonusDamage, multiplier: location === 1 ? 2 : 1, detail };
 }
 
-function applyDamageToTarget(target, rawDamage, state, label = "Dano") {
+async function applyDamageToTarget(target, rawDamage, state, label = "Dano") {
+  const vitBefore = Number(target.sheet.resources.VIT);
   const protection = (Number(target.sheet.resources.TDP) || 0) - (Number(target.sheet.combat.pendingTDP) || 0) + (Number(target.sheet.combat.bonusTDP) || 0) + (Number(target.sheet.combat.pendingReduction) || 0);
   const finalDamage = Math.max(0, Math.floor(rawDamage) - protection);
   target.sheet.combat.pendingTDP = 0;
@@ -2410,7 +2694,33 @@ function applyDamageToTarget(target, rawDamage, state, label = "Dano") {
     finalDamage,
     formula: `${Math.floor(rawDamage)} de dano bruto − TDP ${protection} = ${finalDamage}`,
   });
+  if (target.sheet.actorType === "enemy" && vitBefore > 0 && Number(target.sheet.resources.VIT) === 0 && !target.sheet.combat.rewardsClaimed) {
+    await awardDefeatReward(target, context.actorItemId, state);
+  }
   return finalDamage;
+}
+
+async function awardDefeatReward(enemy, killerItemId, state) {
+  const rewardTable = normalizeRewards(enemy.sheet.rewards);
+  if (!rewardTable.some((reward) => reward.name.trim())) return;
+  const roll = randomD6();
+  const reward = rewardTable[roll - 1];
+  enemy.sheet.combat.rewardsClaimed = true;
+  const killer = getCombatants().find((entry) => entry.item.id === killerItemId && entry.sheet.actorType !== "enemy");
+  combatLog(state, `Recompensa de ${actorName(enemy)}: 1D6 (${roll}) → ${reward.name.trim() || "resultado sem recompensa cadastrada"}.`);
+  if (killer && reward.name.trim()) {
+    const inventory = normalizeInventoryItems(killer.sheet.inventory);
+    const existing = inventory.find((item) => item.name.trim().toLocaleLowerCase("pt-BR") === reward.name.trim().toLocaleLowerCase("pt-BR"));
+    if (existing) existing.quantity = String((Number(existing.quantity) || 0) + 1);
+    else inventory.push({ name: reward.name.trim(), quantity: "1", weight: "0", description: reward.description.trim() });
+    killer.sheet.inventory = inventory;
+    await saveSheetForItem(killer.item.id, killer.sheet);
+    combatLog(state, `${reward.name.trim()} foi adicionado ao inventário de ${actorName(killer)}.`);
+    await publishRollToast({ rollType: "reward", action: `Drop de ${actorName(enemy)}`, playerName: killer.record?.ownerName || killer.sheet.playerName || runtime.playerName, characterName: actorName(killer), dice: [roll], total: roll, formula: `1D6 (${roll}) → ${reward.name.trim()}${reward.description.trim() ? ` · ${reward.description.trim()}` : ""}` });
+  } else if (!killer) {
+    combatLog(state, "O inimigo foi derrotado, mas não foi possível identificar uma ficha de jogador/NPC como responsável pelo último dano; o item não foi adicionado.");
+  }
+  await saveSheetForItem(enemy.item.id, enemy.sheet);
 }
 
 async function applyConfiguredEffect(actor, target, effectType, amount, state) {
@@ -2419,13 +2729,13 @@ async function applyConfiguredEffect(actor, target, effectType, amount, state) {
   if (effectType === "damage") {
     if (target.sheet.resources.VIT === "") throw new Error("Preencha a VIT do alvo para aplicar dano.");
     const damage = rollDamageExpression(damageExpressionFromText(expression) || expression);
-    const dealt = applyDamageToTarget(target, damage.total, state, `Efeito de ${actorName(actor)}`);
+    const dealt = await applyDamageToTarget(target, damage.total, state, `Efeito de ${actorName(actor)}`);
     combatLog(state, `${damage.detail}: ${dealt} dano final em ${actorName(target)}.`);
   } else if (effectType === "heal") {
     if (target.sheet.resources.VIT === "") throw new Error("Preencha a VIT do alvo para aplicar cura.");
     const healingRoll = rollDamageExpression(damageExpressionFromText(expression) || expression);
     const healing = healingRoll.total;
-    target.sheet.resources.VIT = String(Number(target.sheet.resources.VIT) + healing);
+    setResourceValue(target.sheet, "VIT", Number(target.sheet.resources.VIT) + healing);
     combatLog(state, `${actorName(target)} recuperou ${healing} VIT (${healingRoll.detail}).`);
   } else if (effectType === "protect") {
     const protectionRoll = rollDamageExpression(damageExpressionFromText(expression) || expression);
@@ -2457,7 +2767,7 @@ async function resolveAutodefense(actor, target, state) {
   }
   const check = rollActionCheck(actor, "DES", ms.total, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
-  combatLog(state, `${actorName(actor)} escolhe ${story} e faz Autodefesa: 2D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}: ${check.success ? "sucesso" : "falha"}.`);
+  combatLog(state, `${actorName(actor)} escolhe ${story} e faz Autodefesa: 2D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}: ${check.success ? "sucesso" : "falha"}.`);
   if (check.success) {
     actor.sheet.combat.pendingEvasion = Math.max(1, Number(actor.sheet.combat.pendingEvasion) || 0);
     const readyRound = Number(state.round) + (state.order?.[state.currentIndex]?.itemId === actor.item.id ? 1 : 0);
@@ -2498,7 +2808,7 @@ async function resolvePlayerAttack(actor, target, state) {
     await saveSheetForItem(target.item.id, target.sheet);
   }
   const check = rollActionCheck(actor, "VIG", finalMS, "attack");
-  combatLog(state, `${actorName(actor)} ataca ${actorName(target)}: 2D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}${msReduction ? ` − redução da arma ${msReduction} = ${finalMS}` : ""}: ${check.success ? "acerto" : "errou"}.`);
+  combatLog(state, `${actorName(actor)} ataca ${actorName(target)}: 2D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}${msReduction ? ` − redução da arma ${msReduction} = ${finalMS}` : ""}: ${check.success ? "acerto" : "errou"}.`);
   if (!check.success) return;
   let damage = rollDamageExpression(weapon.damage);
   const modifier = Number(actor.sheet.modifiers?.attack) || 0;
@@ -2540,7 +2850,7 @@ async function resolvePlayerAttack(actor, target, state) {
   }
   const weaponGrade = weaponDamageGrade(`${weapon.damage}${modifier ? `${modifier > 0 ? "+" : ""}${modifier}` : ""}`, damage.total + modifier);
   if (weaponGrade.grade) description += `; Grau ${weaponGrade.grade} de dano da arma (máximo ${weaponGrade.maximum})`;
-  const finalDamage = applyDamageToTarget(target, rawDamage, state, description);
+  const finalDamage = await applyDamageToTarget(target, rawDamage, state, description);
   await saveSheetForItem(actor.item.id, actor.sheet);
   await saveSheetForItem(target.item.id, target.sheet);
   combatLog(state, `${actorName(actor)} acertou ${actorName(target)}. Dano final aplicado: ${finalDamage}.`);
@@ -2566,7 +2876,7 @@ async function resolveEnemyAttack(actor, target, state) {
     if (canDefend) {
       defense = rollActionCheck(target, "DES", ms.total, "autodefense");
       const story = document.querySelector("#defense-story")?.value || "Esquiva";
-      combatLog(state, `${actorName(actor)} usa ${attack.name} (${attack.damage}). ${actorName(target)} escolhe ${story} e faz Autodefesa: 2D6 (${defense.dice.dice.join("+")}) + DES ${defense.attributeValue} + Modificador (MOD) ${defense.modifier} = ${defense.total} contra MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}: ${defense.success ? "evitou o ataque" : "falhou"}.`);
+      combatLog(state, `${actorName(actor)} usa ${attack.name} (${attack.damage}). ${actorName(target)} escolhe ${story} e faz Autodefesa: 2D6 (${defense.dice.dice.join("+")}) + DES ${defense.attributeValue} + Modificador (MOD) ${defense.modifier} = ${defense.total} contra ${enemyMSDescription(ms)}: ${defense.success ? "evitou o ataque" : "falhou"}.`);
     } else {
       combatLog(state, `${actorName(actor)} usa ${attack.name} (${attack.damage}); ${actorName(target)} não tinha recurso suficiente para pagar a Autodefesa.`);
     }
@@ -2582,7 +2892,7 @@ async function resolveEnemyAttack(actor, target, state) {
   const location = randomD6();
   const localEffect = applyLocalizedEffect(target, location, state);
   rawDamage = localEffect.multiplier * (rawDamage + localEffect.bonusDamage);
-  const finalDamage = applyDamageToTarget(target, rawDamage, state, `${attack.name}: ${damage.detail} (${damage.total}) + Modificador (MOD) ${modifier}; SDL ${localEffect.detail}`);
+  const finalDamage = await applyDamageToTarget(target, rawDamage, state, `${attack.name}: ${damage.detail} (${damage.total}) + Modificador (MOD) ${modifier}; SDL ${localEffect.detail}`);
   const sanLoss = Math.max(0, Number(attack.sanLoss) || 0);
   if (sanLoss && target.sheet.resources.SAN !== "") target.sheet.resources.SAN = String(Math.max(0, Number(target.sheet.resources.SAN) - sanLoss));
   await saveSheetForItem(target.item.id, target.sheet);
@@ -2597,7 +2907,7 @@ async function resolveAbility(actor, target, ability, state) {
     : rollMSForAction(null, ability.targetDice);
   const modifierKey = modifierForAttribute(attribute);
   const check = rollActionCheck(actor, attribute, ms.total, modifierKey);
-  const targetDescription = ms.die ? `MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}` : `MS aleatória (${ms.dice.dice.join("+")}) = ${ms.total}`;
+  const targetDescription = ms.fixed || ms.die ? enemyMSDescription(ms) : `MS aleatória (${ms.dice.dice.join("+")}) = ${ms.total}`;
   combatLog(state, `${actorName(actor)} usa Habilidade: ${ability.name || "Habilidade ativa"}. 2D6 (${check.dice.dice.join("+")}) + ${attribute} ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${targetDescription}: ${check.success ? "sucesso" : "falha"}. ${ability.effect || ability.description || ""}`);
   if (!check.success) return;
   await applyConfiguredEffect(actor, target, ability.effectType || "none", ability.effectAmount, state);
@@ -2610,7 +2920,7 @@ async function resolveSpell(actor, target, spell, state, combatants) {
   const usesEnemyMS = target.sheet.actorType === "enemy" && /MS\s*(DO\s*)?INIMIGO/i.test(spell.description || "");
   const ms = usesEnemyMS ? rollEnemyMS(target) : rollMSForAction(null, spell.targetDice);
   const check = rollActionCheck(actor, attribute, ms.total, modifierForAttribute(attribute));
-  const targetDescription = ms.die ? `MS 1D6 (${ms.die}) + ND ${ms.nd} × 3 = ${ms.total}` : `MS aleatória (${ms.dice.dice.join("+")}) = ${ms.total}`;
+  const targetDescription = ms.fixed || ms.die ? enemyMSDescription(ms) : `MS aleatória (${ms.dice.dice.join("+")}) = ${ms.total}`;
   combatLog(state, `${actorName(actor)} conjura ${spell.name || "Feitiço"} (${spell.category}): 2D6 (${check.dice.dice.join("+")}) + ${attribute} ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${targetDescription}: ${check.success ? "sucesso" : "falha"}.`);
   if (!check.success) return;
   const description = `${spell.description || ""} ${spell.damage || ""}`;
@@ -2626,7 +2936,7 @@ async function resolveSpell(actor, target, spell, state, combatants) {
     const expression = damageExpressionFromText(spell.damage);
     if (expression && affected.sheet.resources.VIT !== "") {
       const damage = rollDamageExpression(expression);
-      const finalDamage = applyDamageToTarget(affected, damage.total, state, `${spell.name || "Feitiço"} · ${damage.detail}`);
+      const finalDamage = await applyDamageToTarget(affected, damage.total, state, `${spell.name || "Feitiço"} · ${damage.detail}`);
       combatLog(state, `${actorName(affected)} sofreu ${finalDamage} de dano do feitiço.`);
       await saveSheetForItem(affected.item.id, affected.sheet);
     } else {
@@ -2652,7 +2962,7 @@ async function resolveHelp(actor, target, state) {
   if (total < msRoll.total) return;
   if (effect === "heal") {
     const healing = rollDice(1);
-    target.sheet.resources.VIT = String(Number(target.sheet.resources.VIT) + healing.total);
+    setResourceValue(target.sheet, "VIT", Number(target.sheet.resources.VIT) + healing.total);
     combatLog(state, `${target.sheet.name || target.item.name} recuperou ${healing.total} VIT (1D6: ${healing.dice.join("+")}).`);
   } else if (effect === "support") {
     target.sheet.combat.pendingND = Math.max(1, Number(target.sheet.combat.pendingND) || 0);
@@ -2669,7 +2979,7 @@ async function resolveHelp(actor, target, state) {
   }
   if (total >= 15 && target.sheet.resources.VIT !== "") {
     const healing = rollDice(1);
-    target.sheet.resources.VIT = String(Number(target.sheet.resources.VIT) + healing.total);
+    setResourceValue(target.sheet, "VIT", Number(target.sheet.resources.VIT) + healing.total);
     combatLog(state, `Bônus de Ajuda: ${target.sheet.name || target.item.name} recuperou mais ${healing.total} VIT (1D6: ${healing.dice.join("+")}).`);
   }
   if (total >= 18) {
@@ -2804,6 +3114,11 @@ async function setupOwlbear() {
     });
     try { await setupHoverInspector(publicBase); }
     catch (error) { console.warn("Não foi possível registrar a ferramenta Examinar token", error); }
+    if (runtime.role === "GM") {
+      OBR.scene.items.onChange((items) => { void syncConditionIcons(items, publicBase); });
+      try { await syncConditionIcons(await OBR.scene.items.getItems(), publicBase); }
+      catch (error) { console.warn("Não foi possível carregar os ícones de condição da cena", error); }
+    }
     runtime.startupStep = "ferramenta Examinar token registrada";
     render();
     return;
