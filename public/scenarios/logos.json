@@ -1,0 +1,15 @@
+{
+  "universes": {
+    "cyberkan": "scenarios/universes/cyberkan.svg",
+    "neras": "scenarios/universes/neras.svg",
+    "pernopola": "scenarios/universes/pernopola.svg"
+  },
+  "adventures": {
+    "ilha-de-nokma": "scenarios/adventures/ilha-de-nokma.svg",
+    "convocacao-de-outro-mundo": "scenarios/adventures/convocacao-de-outro-mundo.svg"
+  },
+  "scenarioDefaults": {
+    "pernopola": { "universe": "pernopola", "adventure": "convocacao-de-outro-mundo" },
+    "nokma": { "adventure": "ilha-de-nokma" }
+  }
+}

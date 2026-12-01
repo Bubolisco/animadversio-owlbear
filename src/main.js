@@ -2,7 +2,7 @@ import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
-const APP_VERSION = "0.5.15";
+const APP_VERSION = "0.5.17";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
@@ -48,6 +48,10 @@ const LOCAL_SECTION_LABELS = {
   "enemy-attacks": "Ataques do inimigo",
 };
 
+function localSectionLabel(section) {
+  return section === "spells" ? spellLabelPlural() : LOCAL_SECTION_LABELS[section] || section;
+}
+
 const ATTRIBUTES = [
   ["COG", "Cognição"],
   ["DES", "Destreza"],
@@ -70,6 +74,12 @@ const RESOURCES = [
   ["HAB", "Habilidade (HAB)"],
   ["PDM", "Pontos de Melhoria (PDM)"],
 ];
+const DEFAULT_RESOURCE_LABELS = Object.fromEntries(RESOURCES);
+const DEFAULT_ACTION_LABELS = Object.fromEntries([
+  ["attack", "Ataque"], ["autodefense", "Autodefesa"], ["help", "Ajuda"],
+  ["perception", "Percepção"], ["conversation", "Conversação"], ["luck", "Sorte"],
+  ["keenSense", "Sentido Apurado"], ["manipulation", "Manipulação"],
+]);
 
 const CONDITIONS = [
   "Assustado(a)",
@@ -254,7 +264,7 @@ const SCENARIOS = [
   {
     id: "pernopola",
     name: "Pernopóla",
-    adventure: "Convocação de Outro Mundo",
+    logo: "./scenarios/universes/pernopola.svg",
     status: "playable",
     raceLabel: "Raça",
     races: ["Cerrenos (Humanos)", "Pozuns (Antropozoomórficos)", "Rafin's (Elfos solares)", "Mavin's (Elfos lunares)", "Yázarus (Vampiros)", "Diminus (Halfling)"],
@@ -263,6 +273,7 @@ const SCENARIOS = [
   {
     id: "cyberkan",
     name: "CyberKan",
+    logo: "./scenarios/universes/cyberkan.svg",
     status: "development",
     raceLabel: "Essência (Tipo raça)",
     races: ["Cyber (Cibernético)", "Mortífero (Kisigan)", "Anacrônico (Kronishi)", "Navegante (Koshiban)", "Operador (Nagowä)", "Karmista (Kamatshuran)"],
@@ -271,6 +282,7 @@ const SCENARIOS = [
   {
     id: "neras",
     name: "Neras",
+    logo: "./scenarios/universes/neras.svg",
     status: "development",
     raceLabel: "Raça",
     races: ["Humanos"],
@@ -279,7 +291,7 @@ const SCENARIOS = [
   {
     id: "nokma",
     name: "Cenário Personalizado",
-    adventure: "Ilha de Nokmä",
+    logo: "",
     status: "playable",
     raceLabel: "Raça",
     extraIdentityLabel: "Essência",
@@ -288,7 +300,7 @@ const SCENARIOS = [
   },
 ];
 
-const DEFAULT_SETTINGS = { activeScenarioId: "", playerEditableFields: [] };
+const DEFAULT_SETTINGS = { activeScenarioId: "", activeAdventureId: "", lastAdventureByScenario: {}, adventures: [], customScenarios: [], scenarioTemplates: {}, playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
   schemaVersion: 6,
@@ -336,6 +348,11 @@ let runtime = {
   targetModifier: "0",
   settings: structuredClone(DEFAULT_SETTINGS),
   scenarioPickerOpen: false,
+  navigationPage: "scenarios",
+  templateEditorArchetype: "",
+  templateEditorOpen: false,
+  draftScenarioLogo: "",
+  draftAdventureLogo: "",
   popoverId: "",
   menuPopovers: {},
   fontScale: 1,
@@ -469,7 +486,7 @@ function normalizeSheet(sheet = {}) {
     spells: normalizeSpells(sheet.spells),
     abilities: Array.isArray(sheet.abilities) ? sheet.abilities.map((ability) => {
       const normalizedAbility = {
-        name: "", type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: "EXE", resourceCost: "0",
+        name: "", type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: "EXE", resourceCost: "0", race: "", costsHab: true,
         effectType: "none", effectAmount: "", description: "", effect: "", owned: true,
         ...(ability && typeof ability === "object" ? ability : {}),
       };
@@ -697,7 +714,7 @@ function localSectionAttributes(section) {
 
 function localHideButton(section) {
   if (isLocallyHidden(section)) return "";
-  return `<button type="button" class="local-hide-button eye-toggle" data-local-hide="${htmlEscape(section)}" title="Ocultar ${htmlEscape(LOCAL_SECTION_LABELS[section] || "seção")} somente para você" aria-label="Ocultar ${htmlEscape(LOCAL_SECTION_LABELS[section] || "seção")} somente para você"><img src="./Oculto.svg" alt="" /></button>`;
+  return `<button type="button" class="local-hide-button eye-toggle" data-local-hide="${htmlEscape(section)}" title="Ocultar ${htmlEscape(localSectionLabel(section))} somente para você" aria-label="Ocultar ${htmlEscape(localSectionLabel(section))} somente para você"><img src="./Oculto.svg" alt="" /></button>`;
 }
 
 function restoreEyeIcon() {
@@ -942,7 +959,7 @@ function renderLocalViewControls() {
       : runtime.openTab === "inventory" ? new Set(["inventory"]) : new Set();
   const hiddenSections = runtime.localView.hidden.filter((section) => visibleSections.has(section));
   if (!hiddenSections.length) return "";
-  const hiddenMarkup = hiddenSections.map((section) => `<button type="button" class="local-restore-button eye-toggle" data-local-restore="${htmlEscape(section)}" title="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente" aria-label="Mostrar ${htmlEscape(LOCAL_SECTION_LABELS[section] || section)} novamente">${restoreEyeIcon()}</button>`).join("");
+  const hiddenMarkup = hiddenSections.map((section) => `<button type="button" class="local-restore-button eye-toggle" data-local-restore="${htmlEscape(section)}" title="Mostrar ${htmlEscape(localSectionLabel(section))} novamente" aria-label="Mostrar ${htmlEscape(localSectionLabel(section))} novamente">${restoreEyeIcon()}</button>`).join("");
   return `<details class="local-view-controls"><summary>Minha visualização · ${hiddenSections.length} oculta(s)</summary><div class="local-view-options">${hiddenMarkup}</div></details>`;
 }
 
@@ -1321,7 +1338,7 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
   normalizeInventoryItems(sheet.inventory).forEach((entry, index) => addSheet("inventory", `${entry.name || `Item ${index + 1}`} · quantidade ${entry.quantity} · custo de MOB ${entry.weight}`, `${entry.name} ${entry.quantity} ${entry.weight} ${entry.description}`, "inventory"));
   addSheet("background", "Antecedentes", sheet.background, "background");
   addSheet("description", "Descrição", sheet.description, "description");
-  (sheet.spells || []).forEach((entry) => addSheet("spells", entry.name || "Feitiço", `${entry.category || ""} ${entry.description || ""} ${entry.effect || ""}`, "spells"));
+  (sheet.spells || []).forEach((entry) => addSheet("spells", entry.name || spellLabel(), `${entry.category || ""} ${entry.description || ""} ${entry.effect || ""}`, "spells"));
   (sheet.abilities || []).forEach((entry) => addSheet("abilities", entry.name || "Habilidade", `${entry.type || ""} ${entry.description || ""} ${entry.effect || ""}`, "abilities"));
   (sheet.actorType === "enemy" ? sheet.enemyAttacks || [] : sheet.weapons || []).forEach((entry) => addSheet(sheet.actorType === "enemy" ? "enemy-attacks" : "weapons", entry.name || (sheet.actorType === "enemy" ? "Ataque" : "Armamento"), `${entry.damage || ""} ${entry.sanLoss || ""} ${entry.description || ""}`, "weapons"));
   (sheet.rewards || []).forEach((entry, index) => addSheet("rewards", entry.name || `Recompensa ${index + 1}`, entry.description || "", "rewards"));
@@ -1329,7 +1346,7 @@ function collectSearchEntries(sheet, record, item, cardMode = false) {
 }
 
 function renderQuickSearch(sheet, record, item, cardMode = false) {
-  return `<div class="quick-search" data-search-mode="${cardMode ? "card" : "sheet"}"><label for="quick-search">Buscar nesta ${cardMode ? "carta" : "ficha"}</label><input id="quick-search" type="search" placeholder="Ex.: vitalidade, feitiço, descrição…" autocomplete="off" /><div id="quick-search-results" class="quick-search-results" hidden></div></div>${renderLocalViewControls()}`;
+  return `<div class="quick-search" data-search-mode="${cardMode ? "card" : "sheet"}"><label for="quick-search">Buscar nesta ${cardMode ? "carta" : "ficha"}</label><input id="quick-search" type="search" placeholder="Ex.: ${htmlEscape(resourceLabel("VIT").toLowerCase())}, ${htmlEscape(spellLabel().toLowerCase())}, descrição…" autocomplete="off" /><div id="quick-search-results" class="quick-search-results" hidden></div></div>${renderLocalViewControls()}`;
 }
 
 function bindLocalViewControls() {
@@ -1403,58 +1420,158 @@ function bindQuickSearch(sheet, record, item, cardMode = false) {
 }
 
 function normalizeSettings(settings = {}) {
+  settings = settings && typeof settings === "object" ? settings : {};
   const fields = Array.isArray(settings.playerEditableFields) ? settings.playerEditableFields : [];
-  const scenarioId = SCENARIOS.some(({ id }) => id === settings.activeScenarioId) ? settings.activeScenarioId : "";
+  const customScenarios = Array.isArray(settings.customScenarios) ? settings.customScenarios.filter((scenario) => scenario && typeof scenario.id === "string" && typeof scenario.name === "string").slice(0, 50).map((scenario) => ({
+    id: scenario.id.slice(0, 80), name: scenario.name.slice(0, 100), logo: safeLogoSource(scenario.logo),
+    status: "playable", raceLabel: String(scenario.raceLabel || "Raça").slice(0, 60), extraIdentityLabel: String(scenario.extraIdentityLabel || "").slice(0, 60),
+    races: (Array.isArray(scenario.races) ? scenario.races : []).map((value) => String(value).slice(0, 100)).filter(Boolean).slice(0, 40),
+    archetypes: (Array.isArray(scenario.archetypes) ? scenario.archetypes : []).map((value) => String(value).slice(0, 100)).filter(Boolean).slice(0, 40),
+  })) : [];
+  const scenarioId = [...SCENARIOS, ...customScenarios].some(({ id }) => id === settings.activeScenarioId) ? settings.activeScenarioId : "";
+  const adventures = Array.isArray(settings.adventures) ? settings.adventures.filter((entry) => entry && typeof entry.id === "string" && typeof entry.scenarioId === "string" && typeof entry.name === "string").slice(0, 200).map((entry) => ({
+    id: entry.id.slice(0, 100), scenarioId: entry.scenarioId.slice(0, 80), name: entry.name.slice(0, 120), logo: safeLogoSource(entry.logo),
+  })) : [];
+  const lastAdventureByScenario = settings.lastAdventureByScenario && typeof settings.lastAdventureByScenario === "object" ? Object.fromEntries(Object.entries(settings.lastAdventureByScenario).filter(([key, value]) => typeof key === "string" && typeof value === "string").slice(0, 100)) : {};
+  const activeAdventureId = adventures.some((entry) => entry.id === settings.activeAdventureId && entry.scenarioId === scenarioId) ? settings.activeAdventureId : "";
+  const scenarioTemplates = settings.scenarioTemplates && typeof settings.scenarioTemplates === "object" ? settings.scenarioTemplates : {};
   return {
     activeScenarioId: scenarioId,
+    activeAdventureId,
+    lastAdventureByScenario,
+    adventures,
+    customScenarios,
+    scenarioTemplates,
     playerEditableFields: [...new Set(fields.filter((field) => EDIT_GROUPS.some(([key]) => key === field)))],
   };
 }
 
-function getScenario(scenarioId = runtime.settings.activeScenarioId) {
-  return SCENARIOS.find((scenario) => scenario.id === scenarioId) || null;
+function allScenarios() { return [...SCENARIOS, ...(runtime.settings.customScenarios || [])]; }
+
+function safeLogoSource(value) {
+  const source = typeof value === "string" ? value.slice(0, 1_000_000) : "";
+  if (/^data:image\/(webp|jpeg|png);base64,/i.test(source)) return source;
+  if (/^\.\/(?!\.\/)[a-z0-9_./-]+\.svg(?:\?v=[\w.-]+)?$/i.test(source)) return source;
+  return "";
 }
 
-function getScenarioSheet(record, scenarioId = runtime.settings.activeScenarioId) {
+function getScenario(scenarioId = runtime.settings.activeScenarioId) {
+  return allScenarios().find((scenario) => scenario.id === scenarioId) || null;
+}
+
+function getAdventure(adventureId = runtime.settings.activeAdventureId) {
+  return runtime.settings.adventures.find((adventure) => adventure.id === adventureId) || null;
+}
+
+function getScenarioTemplate(scenarioId = runtime.settings.activeScenarioId) {
+  const stored = runtime.settings.scenarioTemplates?.[scenarioId] || {};
+  const labelMap = (base, overrides) => Object.fromEntries(Object.entries(base).map(([key, value]) => [key, String(overrides?.[key] || value).slice(0, 60)]));
+  const weaponTemplates = Array.isArray(stored.weaponTemplates) ? stored.weaponTemplates.filter((entry) => entry && typeof entry === "object").slice(0, 100).map((entry) => ({ name: String(entry.name || "").slice(0, 100), damage: String(entry.damage || "1D6").slice(0, 60), rarity: String(entry.rarity || "").slice(0, 60), description: String(entry.description || "").slice(0, 2000) })) : [];
+  const situationalActions = Array.isArray(stored.situationalActions)
+    ? stored.situationalActions.filter((entry) => entry && typeof entry === "object").slice(0, 9).map((entry) => ({ name: String(entry.name || "").slice(0, 100), description: String(entry.description || "").slice(0, 2000), race: String(entry.race || "").slice(0, 100), resource: COST_RESOURCES.some(([key]) => key === entry.resource) ? entry.resource : "HAB", resourceCost: String(Math.max(0, Math.min(99, Number(entry.resourceCost) || 0))), costsHab: entry.costsHab !== false }))
+    : Array.from({ length: 6 }, () => ({ name: "", description: "", race: "", resource: "HAB", resourceCost: "1", costsHab: true }));
+  while (situationalActions.length < 6) situationalActions.push({ name: "", description: "", race: "", resource: "HAB", resourceCost: "1", costsHab: true });
+  const actionCostsByArchetype = {};
+  if (stored.actionCostsByArchetype && typeof stored.actionCostsByArchetype === "object") {
+    for (const [archetype, actionCosts] of Object.entries(stored.actionCostsByArchetype).slice(0, 100)) {
+      if (!actionCosts || typeof actionCosts !== "object") continue;
+      actionCostsByArchetype[String(archetype).slice(0, 100)] = {};
+      for (const { key } of COMBAT_ACTION_COSTS) {
+        const cost = actionCosts[key]; if (!cost || typeof cost !== "object") continue;
+        const amount = Number(cost.amount);
+        actionCostsByArchetype[String(archetype).slice(0, 100)][key] = { resource: COST_RESOURCES.some(([resource]) => resource === cost.resource) ? cost.resource : "EXE", amount: String(Number.isFinite(amount) ? Math.max(0, Math.min(99, amount)) : 0) };
+      }
+    }
+  }
+  return {
+    resourceLabels: labelMap(DEFAULT_RESOURCE_LABELS, stored.resourceLabels),
+    actionLabels: labelMap(DEFAULT_ACTION_LABELS, stored.actionLabels),
+    spellLabel: String(stored.spellLabel || "Feitiço").slice(0, 40),
+    actionCostsByArchetype,
+    situationalActions,
+    weaponTemplates,
+  };
+}
+
+function resourceLabel(key) { return getScenarioTemplate().resourceLabels[key] || DEFAULT_RESOURCE_LABELS[key] || key; }
+function resourceShortLabel(key) { return (resourceLabel(key).split("(")[0] || key).trim(); }
+function actionLabel(key) { return getScenarioTemplate().actionLabels[key] || DEFAULT_ACTION_LABELS[key] || key; }
+function spellLabel() { return getScenarioTemplate().spellLabel; }
+function spellLabelPlural() {
+  const singular = spellLabel();
+  if (/^poder$/i.test(singular)) return "Poderes";
+  if (/^técnica$/i.test(singular)) return "Técnicas";
+  if (/^magia$/i.test(singular)) return "Magias";
+  return `${singular}s`;
+}
+
+function situationalActionMatchesRace(action, race) {
+  if (!action?.race || !race) return true;
+  const normalize = (value) => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("pt-BR");
+  const variants = (value) => {
+    const normalized = normalize(value);
+    const parenthetical = normalized.match(/\(([^)]+)\)/)?.[1];
+    return [normalized.replace(/\s*\([^)]*\)/g, "").trim(), ...(parenthetical ? [parenthetical] : [])];
+  };
+  return variants(action.race).some((variant) => variants(race).includes(variant));
+}
+
+function availableSituationalActions(sheet = runtime.sheet) {
+  return getScenarioTemplate().situationalActions.map((action, templateIndex) => ({ ...action, templateIndex })).filter((action) => action.name.trim() && situationalActionMatchesRace(action, sheet?.race));
+}
+function scenarioScopeKey(scenarioId = runtime.settings.activeScenarioId, adventureId = runtime.settings.activeAdventureId) {
+  return adventureId ? `${scenarioId}::${adventureId}` : scenarioId;
+}
+
+function getScenarioSheet(record, scenarioId = runtime.settings.activeScenarioId, adventureId = scenarioId === runtime.settings.activeScenarioId ? runtime.settings.activeAdventureId : "") {
   if (!record || !scenarioId) return null;
   const storedSheets = record.sheetsByScenario;
-  if (storedSheets && typeof storedSheets === "object" && storedSheets[scenarioId]) return storedSheets[scenarioId];
+  const scopeKey = scenarioScopeKey(scenarioId, adventureId);
+  if (storedSheets && typeof storedSheets === "object" && storedSheets[scopeKey]) return storedSheets[scopeKey];
+  const isCurrentLegacyAdventure = !adventureId || runtime.settings.lastAdventureByScenario?.[scenarioId] === adventureId;
+  if (isCurrentLegacyAdventure && storedSheets && typeof storedSheets === "object" && storedSheets[scenarioId]) return storedSheets[scenarioId];
   if (!record.sheet) return null;
   const legacyScenarioId = record.scenarioId || "pernopola";
-  return legacyScenarioId === scenarioId ? record.sheet : null;
+  return legacyScenarioId === scenarioId && isCurrentLegacyAdventure && (!record.adventureId || record.adventureId === adventureId) ? record.sheet : null;
 }
 
-function recordForScenario(record, scenarioId = runtime.settings.activeScenarioId) {
-  const sheet = getScenarioSheet(record, scenarioId);
-  return sheet ? { ...record, sheet, scenarioId, hasScenarioSheet: true } : null;
+function recordForScenario(record, scenarioId = runtime.settings.activeScenarioId, adventureId = scenarioId === runtime.settings.activeScenarioId ? runtime.settings.activeAdventureId : "") {
+  const sheet = getScenarioSheet(record, scenarioId, adventureId);
+  return sheet ? { ...record, sheet, scenarioId, adventureId, hasScenarioSheet: true } : null;
 }
 
-function storeScenarioSheet(record, sheet, scenarioId = runtime.settings.activeScenarioId) {
+function storeScenarioSheet(record, sheet, scenarioId = runtime.settings.activeScenarioId, adventureId = scenarioId === runtime.settings.activeScenarioId ? runtime.settings.activeAdventureId : "") {
   const sheetsByScenario = { ...(record?.sheetsByScenario || {}) };
   if (record?.sheet) {
     const legacyScenarioId = record.scenarioId || "pernopola";
     if (!sheetsByScenario[legacyScenarioId]) sheetsByScenario[legacyScenarioId] = structuredClone(record.sheet);
   }
-  sheetsByScenario[scenarioId] = structuredClone(sheet);
+  sheetsByScenario[scenarioScopeKey(scenarioId, adventureId)] = structuredClone(sheet);
   return {
     ...(record || {}),
     scenarioId,
+    adventureId,
     sheetsByScenario,
     sheet: structuredClone(sheet),
   };
 }
 
-function readScenarioCombatState(stored, scenarioId = runtime.settings.activeScenarioId) {
-  if (stored?.scenarioStates && typeof stored.scenarioStates === "object") return stored.scenarioStates[scenarioId] || {};
+function readScenarioCombatState(stored, scenarioId = runtime.settings.activeScenarioId, adventureId = scenarioId === runtime.settings.activeScenarioId ? runtime.settings.activeAdventureId : "") {
+  if (stored?.scenarioStates && typeof stored.scenarioStates === "object") {
+    const scopeKey = scenarioScopeKey(scenarioId, adventureId);
+    if (stored.scenarioStates[scopeKey]) return stored.scenarioStates[scopeKey];
+    const isCurrentLegacyAdventure = !adventureId || runtime.settings.lastAdventureByScenario?.[scenarioId] === adventureId;
+    return isCurrentLegacyAdventure ? stored.scenarioStates[scenarioId] || {} : {};
+  }
   return scenarioId === "pernopola" ? stored || {} : {};
 }
 
-function storeScenarioCombatState(stored, state, scenarioId = runtime.settings.activeScenarioId) {
+function storeScenarioCombatState(stored, state, scenarioId = runtime.settings.activeScenarioId, adventureId = scenarioId === runtime.settings.activeScenarioId ? runtime.settings.activeAdventureId : "") {
   const scenarioStates = { ...(stored?.scenarioStates || {}) };
   if (!stored?.scenarioStates && stored && typeof stored === "object" && Object.keys(stored).length) {
     scenarioStates.pernopola = structuredClone(stored);
   }
-  scenarioStates[scenarioId] = structuredClone(state);
+  scenarioStates[scenarioScopeKey(scenarioId, adventureId)] = structuredClone(state);
   return { schemaVersion: 1, scenarioStates };
 }
 
@@ -1569,7 +1686,7 @@ function renderActionCostEditor(sheet, record) {
   const editable = canEditField("combat", record);
   const explanation = "Configure qual recurso cada ação consome e quanto será gasto. O custo é cobrado mesmo se a tentativa falhar; as ações também consomem espaço do turno.";
   return `<div class="section-heading"><div><span class="section-kicker">CUSTO POR USO</span><div class="section-title-line"><h2>Custos das ações</h2>${helpIconButton("Custos das ações", explanation, "Exemplo: Ataque pode custar 2 EXE; se o teste falhar, os 2 EXE ainda são pagos.")}</div></div></div>
-    <div class="form-grid action-cost-grid">${COMBAT_ACTION_COSTS.map(({ key, name }) => `<div class="action-cost-row"><strong>${name}</strong><label class="field"><span>Recurso</span><select data-action-cost="${key}" data-cost-field="resource" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([resource, label]) => `<option value="${resource}" ${sheet.actionCosts?.[key]?.resource === resource ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label><label class="field"><span>Quantidade</span><input type="number" min="0" data-action-cost="${key}" data-cost-field="amount" value="${htmlEscape(sheet.actionCosts?.[key]?.amount ?? "0")}" ${editable ? "" : "disabled"} /></label></div>`).join("")}</div>`;
+    <div class="form-grid action-cost-grid">${COMBAT_ACTION_COSTS.map(({ key }) => `<div class="action-cost-row"><strong>${htmlEscape(actionLabel(key))}</strong><label class="field"><span>Recurso</span><select data-action-cost="${key}" data-cost-field="resource" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([resource]) => `<option value="${resource}" ${sheet.actionCosts?.[key]?.resource === resource ? "selected" : ""}>${htmlEscape(resourceLabel(resource))}</option>`).join("")}</select></label><label class="field"><span>Quantidade</span><input type="number" min="0" data-action-cost="${key}" data-cost-field="amount" value="${htmlEscape(sheet.actionCosts?.[key]?.amount ?? "0")}" ${editable ? "" : "disabled"} /></label></div>`).join("")}</div>`;
 }
 
 function renderGradeBonusEditor(sheet, record, action, title, sequence, explanation, choices) {
@@ -1585,9 +1702,9 @@ function renderGradeBonusEditor(sheet, record, action, title, sequence, explanat
 
 function renderGradeBonusEditors(sheet, record) {
   return [
-    renderGradeBonusEditor(sheet, record, "attack", "Ataque", 1, "Ao acertar, escolha o efeito de cada Grau: 12, 15 e 18. Só o maior Grau alcançado será aplicado.", [["skip", "Alvo perde o próximo turno"], ["tripleDamage", "Triplica o dano"], ["extraVital", "Ponto Vital extra (1D6) e outro SDL"], ["none", "Sem bônus automático"]]),
-    renderGradeBonusEditor(sheet, record, "defense", "Autodefesa", 2, "Escolha um efeito diferente para cada Grau; só o maior Grau alcançado no teste será aplicado.", [["ddc", "+1D6 no próximo teste de combate"], ["tdp", "+2D6 de TDP temporário contra o próximo dano"], ["extraAttack", "Ataque extra no próximo turno"], ["none", "Sem bônus automático"]]),
-    renderGradeBonusEditor(sheet, record, "help", "Ajuda", 3, "Ao obter sucesso, escolha o efeito de cada Grau. Só o maior Grau alcançado será aplicado; bônus de aliado não se aplicam ao usar Apoio contra inimigo.", [["quickHeal", "Cura adicional de 1D6 VIT no aliado"], ["damageBonus", "+2D6 de dano no próximo ataque do aliado"], ["protectionBonus", "Reduz o próximo dano do aliado em 1D6"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "attack", actionLabel("attack"), 1, "Ao acertar, escolha o efeito de cada Grau: 12, 15 e 18. Só o maior Grau alcançado será aplicado.", [["skip", "Alvo perde o próximo turno"], ["tripleDamage", "Triplica o dano"], ["extraVital", "Ponto Vital extra (1D6) e outro SDL"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "defense", actionLabel("autodefense"), 2, "Escolha um efeito diferente para cada Grau; só o maior Grau alcançado no teste será aplicado.", [["ddc", "+1D6 no próximo teste de combate"], ["tdp", "+2D6 de TDP temporário contra o próximo dano"], ["extraAttack", "Ataque extra no próximo turno"], ["none", "Sem bônus automático"]]),
+    renderGradeBonusEditor(sheet, record, "help", actionLabel("help"), 3, "Ao obter sucesso, escolha o efeito de cada Grau. Só o maior Grau alcançado será aplicado; bônus de aliado não se aplicam ao usar Apoio contra inimigo.", [["quickHeal", "Cura adicional de 1D6 VIT no aliado"], ["damageBonus", "+2D6 de dano no próximo ataque do aliado"], ["protectionBonus", "Reduz o próximo dano do aliado em 1D6"], ["none", "Sem bônus automático"]]),
   ].join("");
 }
 
@@ -1599,8 +1716,10 @@ function renderEnemyCombatEditor(sheet, record) {
 
 function renderWeaponEditor(sheet, record) {
   const editable = canEditField("equipment", record);
-  if (!sheet.weapons.length) return `<div class="empty-state"><span>Nenhum armamento cadastrado</span><p>Adicione até dois armamentos para usar nos ataques e na carta.</p></div>`;
-  return `<div class="entry-editor-list">${sheet.weapons.map((weapon, index) => `<article class="sheet-entry-editor">
+  const catalog = getScenarioTemplate().weaponTemplates;
+  const importButton = catalog.length ? `<div class="inline-actions"><label class="field"><span>Modelo geral de armamento</span><select id="weapon-template-select">${catalog.map((weapon, index) => `<option value="${index}">${htmlEscape(weapon.name || `Modelo ${index + 1}`)} · ${htmlEscape(weapon.damage)}</option>`).join("")}</select></label><button class="button secondary" id="add-weapon-from-template" ${editable && sheet.weapons.length < 2 ? "" : "disabled"}>Adicionar do catálogo</button></div>` : "";
+  if (!sheet.weapons.length) return `${importButton}<div class="empty-state"><span>Nenhum armamento cadastrado</span><p>Adicione até dois armamentos para usar nos ataques e na carta.</p></div>`;
+  return `${importButton}<div class="entry-editor-list">${sheet.weapons.map((weapon, index) => `<article class="sheet-entry-editor">
     <div class="entry-editor-grid weapon-entry-heading">
       <label class="field"><span>Nome do armamento</span><input data-weapon-field="name" data-weapon-index="${index}" value="${htmlEscape(weapon.name)}" ${editable ? "" : "disabled"} /></label>
       <label class="field"><span>Dano</span><input data-weapon-field="damage" data-weapon-index="${index}" value="${htmlEscape(weapon.damage)}" ${editable ? "" : "disabled"} placeholder="Ex.: 1D6+3" /></label>
@@ -1651,10 +1770,10 @@ function renderRewardsEditor(sheet, record) {
 
 function renderSpellEditor(sheet, record) {
   const editable = canEditField("spells", record);
-  if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum feitiço cadastrado</span><p>Adicione os feitiços conhecidos por este personagem, NPC ou inimigo.</p></div>`;
+  if (!sheet.spells.length) return `<div class="empty-state"><span>Nenhum registro de ${htmlEscape(spellLabel().toLowerCase())}</span><p>Adicione os registros de ${htmlEscape(spellLabelPlural().toLowerCase())} conhecidos por este personagem, NPC ou inimigo.</p></div>`;
   return `<div class="entry-editor-list">${sheet.spells.map((spell, index) => `<article class="sheet-entry-editor">
     <div class="entry-editor-grid spell-entry-heading">
-      <label class="field"><span>Nome do feitiço</span><input data-spell-field="name" data-spell-index="${index}" value="${htmlEscape(spell.name)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Nome de ${htmlEscape(spellLabel().toLowerCase())}</span><input data-spell-field="name" data-spell-index="${index}" value="${htmlEscape(spell.name)}" ${editable ? "" : "disabled"} /></label>
       <label class="field"><span>Categoria</span><select data-spell-field="category" data-spell-index="${index}" ${editable ? "" : "disabled"}>${SPELL_CATEGORIES.map((category) => {
         const usedByAnotherSpell = sheet.spells.some((other, otherIndex) => otherIndex !== index && other.category === category);
         return `<option value="${category}" ${spell.category === category ? "selected" : ""} ${usedByAnotherSpell ? "disabled" : ""}>${category}</option>`;
@@ -1662,9 +1781,9 @@ function renderSpellEditor(sheet, record) {
       <label class="field"><span>Nível</span><input type="number" min="1" data-spell-field="level" data-spell-index="${index}" value="${htmlEscape(spell.level)}" ${editable ? "" : "disabled"} /></label>
     </div>
     <div class="entry-editor-grid spell-cost-grid">
-      <label class="field"><span>Custo de Maldição (MAL)</span><input type="number" min="0" data-spell-field="mal" data-spell-index="${index}" value="${htmlEscape(spell.mal)}" ${editable ? "" : "disabled"} /></label>
-      <label class="field"><span>Custo de Energia (ENE)</span><input type="number" min="0" data-spell-field="ene" data-spell-index="${index}" value="${htmlEscape(spell.ene)}" ${editable ? "" : "disabled"} /></label>
-      <label class="field"><span>Custo de Sanidade (SAN)</span><input type="number" min="0" data-spell-field="san" data-spell-index="${index}" value="${htmlEscape(spell.san)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Custo de ${htmlEscape(resourceLabel("MAL"))}</span><input type="number" min="0" data-spell-field="mal" data-spell-index="${index}" value="${htmlEscape(spell.mal)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Custo de ${htmlEscape(resourceLabel("ENE"))}</span><input type="number" min="0" data-spell-field="ene" data-spell-index="${index}" value="${htmlEscape(spell.ene)}" ${editable ? "" : "disabled"} /></label>
+      <label class="field"><span>Custo de ${htmlEscape(resourceLabel("SAN"))}</span><input type="number" min="0" data-spell-field="san" data-spell-index="${index}" value="${htmlEscape(spell.san)}" ${editable ? "" : "disabled"} /></label>
     </div>
     <div class="entry-editor-grid spell-detail-grid">
       <label class="field"><span>Atributo do teste</span><select data-spell-field="attribute" data-spell-index="${index}" ${editable ? "" : "disabled"}>${ATTRIBUTES.map(([key, label]) => `<option value="${key}" ${spell.attribute === key ? "selected" : ""}>${key} · ${label}</option>`).join("")}</select></label>
@@ -1672,13 +1791,13 @@ function renderSpellEditor(sheet, record) {
       <label class="field"><span>Efeito automático</span><select data-spell-field="effectType" data-spell-index="${index}" ${editable ? "" : "disabled"}>${[["none","Usar dano ou registrar descrição"],["damage","Dano no alvo"],["heal","Recuperar VIT"],["protect","Reduzir próximo dano"],["reduceND","Reduzir ND do inimigo"],["reduceTDP","Reduzir TDP do alvo"],["skip","Alvo perde próximo turno"]].map(([key, label]) => `<option value="${key}" ${spell.effectType === key ? "selected" : ""}>${label}</option>`).join("")}</select></label>
       <label class="field"><span>Valor / fórmula do efeito</span><input data-spell-field="effectAmount" data-spell-index="${index}" value="${htmlEscape(spell.effectAmount || "")}" ${editable ? "" : "disabled"} placeholder="Ex.: 2D6 ou 1" /></label>
     </div>
-    <label class="field narrative-field"><span>Descrição e regra</span><textarea data-spell-field="description" data-spell-index="${index}" ${editable ? "" : "disabled"} placeholder="Como o feitiço funciona?">${htmlEscape(spell.description)}</textarea></label>
+    <label class="field narrative-field"><span>Descrição e regra</span><textarea data-spell-field="description" data-spell-index="${index}" ${editable ? "" : "disabled"} placeholder="Como ${htmlEscape(spellLabel().toLowerCase())} funciona?">${htmlEscape(spell.description)}</textarea></label>
     <div class="entry-editor-grid spell-detail-grid">
       <label class="field"><span>Alcance</span><input data-spell-field="range" data-spell-index="${index}" value="${htmlEscape(spell.range)}" ${editable ? "" : "disabled"} placeholder="Ex.: Médio" /></label>
       <label class="field"><span>Objeto / alvo</span><input data-spell-field="object" data-spell-index="${index}" value="${htmlEscape(spell.object)}" ${editable ? "" : "disabled"} placeholder="Ex.: Artefato" /></label>
       <label class="field"><span>Dano / efeito</span><input data-spell-field="damage" data-spell-index="${index}" value="${htmlEscape(spell.damage)}" ${editable ? "" : "disabled"} placeholder="Ex.: 2D6" /></label>
     </div>
-    <div class="entry-editor-actions"><button class="text-button" data-remove-spell="${index}" ${editable ? "" : "disabled"}>Remover feitiço</button></div>
+    <div class="entry-editor-actions"><button class="text-button" data-remove-spell="${index}" ${editable ? "" : "disabled"}>Remover ${htmlEscape(spellLabel().toLowerCase())}</button></div>
   </article>`).join("")}</div>`;
 }
 
@@ -1691,17 +1810,18 @@ function renderAbilityEditor(sheet, record) {
       <label class="field"><span>Tipo</span><select data-ability-field="type" data-ability-index="${index}" ${editable ? "" : "disabled"}>${["Passiva", "Ativa"].map((type) => `<option value="${type}" ${ability.type === type ? "selected" : ""}>${type}</option>`).join("")}</select></label>
       <label class="field"><span>Habilidade (HAB)</span><input type="number" min="0" data-ability-field="hab" data-ability-index="${index}" value="${htmlEscape(ability.hab)}" ${editable ? "" : "disabled"} /></label>
     </div>
+    <label class="field"><span>Raça (opcional)</span><input data-ability-field="race" data-ability-index="${index}" value="${htmlEscape(ability.race || "")}" ${editable ? "" : "disabled"} placeholder="Deixe vazio para todas as raças" /></label>
     <label class="field"><span>Teste / condição</span><input data-ability-field="test" data-ability-index="${index}" value="${htmlEscape(ability.test)}" ${editable ? "" : "disabled"} placeholder="Ex.: 2D6 + COG + MOD ≥ MS aleatório" /></label>
     <div class="entry-editor-grid spell-detail-grid">
       <label class="field"><span>Atributo do teste</span><select data-ability-field="attribute" data-ability-index="${index}" ${editable ? "" : "disabled"}>${ATTRIBUTES.map(([key, label]) => `<option value="${key}" ${ability.attribute === key ? "selected" : ""}>${key} · ${label}</option>`).join("")}</select></label>
       <label class="field"><span>Dados da MS aleatória</span><select data-ability-field="targetDice" data-ability-index="${index}" ${editable ? "" : "disabled"}>${[1,2,3,4,5,6].map((count) => `<option value="${count}" ${String(ability.targetDice || 1) === String(count) ? "selected" : ""}>${count}D6</option>`).join("")}</select></label>
-      <label class="field"><span>Recurso pago</span><select data-ability-field="resource" data-ability-index="${index}" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([key, label]) => `<option value="${key}" ${ability.resource === key ? "selected" : ""}>${htmlEscape(label)}</option>`).join("")}</select></label>
+      <label class="field"><span>Recurso pago</span><select data-ability-field="resource" data-ability-index="${index}" ${editable ? "" : "disabled"}>${COST_RESOURCES.map(([key]) => `<option value="${key}" ${ability.resource === key ? "selected" : ""}>${htmlEscape(resourceLabel(key))}</option>`).join("")}</select></label>
       <label class="field"><span>Custo em recurso</span><input type="number" min="0" data-ability-field="resourceCost" data-ability-index="${index}" value="${htmlEscape(ability.resourceCost || "0")}" ${editable ? "" : "disabled"} /></label>
     </div>
     <label class="field narrative-field"><span>Descrição</span><textarea data-ability-field="description" data-ability-index="${index}" ${editable ? "" : "disabled"} placeholder="Descreva o que a habilidade permite fazer.">${htmlEscape(ability.description)}</textarea></label>
     <label class="field narrative-field"><span>Bônus / efeito</span><textarea data-ability-field="effect" data-ability-index="${index}" ${editable ? "" : "disabled"} placeholder="Registre o resultado, bônus ou custo da habilidade.">${htmlEscape(ability.effect)}</textarea></label>
     <div class="entry-editor-grid spell-detail-grid"><label class="field"><span>Efeito automático</span><select data-ability-field="effectType" data-ability-index="${index}" ${editable ? "" : "disabled"}>${[["none","Apenas registrar a descrição"],["damage","Dano no alvo"],["heal","Recuperar VIT"],["protect","Reduzir próximo dano"],["reduceND","Reduzir ND do inimigo"],["reduceTDP","Reduzir TDP do alvo"],["skip","Alvo perde próximo turno"]].map(([key, label]) => `<option value="${key}" ${ability.effectType === key ? "selected" : ""}>${label}</option>`).join("")}</select></label><label class="field"><span>Valor / fórmula do efeito</span><input data-ability-field="effectAmount" data-ability-index="${index}" value="${htmlEscape(ability.effectAmount || "")}" ${editable ? "" : "disabled"} placeholder="Ex.: 1D6+2 ou 1" /></label></div>
-    <div class="entry-editor-actions"><label class="check-line"><input type="checkbox" data-ability-field="owned" data-ability-index="${index}" ${ability.owned ? "checked" : ""} ${editable ? "" : "disabled"} /><span>Adquirida</span></label><button class="text-button" data-remove-ability="${index}" ${editable ? "" : "disabled"}>Remover habilidade</button></div>
+    <div class="entry-editor-actions"><label class="check-line"><input type="checkbox" data-ability-field="owned" data-ability-index="${index}" ${ability.owned ? "checked" : ""} ${editable ? "" : "disabled"} /><span>Adquirida</span></label><label class="check-line"><input type="checkbox" data-ability-field="costsHab" data-ability-index="${index}" ${ability.costsHab !== false ? "checked" : ""} ${editable ? "" : "disabled"} /><span>Cobra custo de HAB</span></label><button class="text-button" data-remove-ability="${index}" ${editable ? "" : "disabled"}>Remover habilidade</button></div>
   </article>`).join("")}</div>`;
 }
 
@@ -1741,7 +1861,7 @@ function getCardStats(sheet, visibleOnly = false) {
   }
   const resourceSections = RESOURCES.filter(([key]) => key !== "PDM" && (sheet.actorType !== "enemy" || key === "VIT") && show(key) && sheet.resources?.[key] !== "");
   if (resourceSections.length) {
-    const content = `<div class="resource-list">${resourceSections.map(([key, label]) => `<div><span ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}>${label}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
+    const content = `<div class="resource-list">${resourceSections.map(([key]) => `<div><span ${RESOURCE_EXPLANATIONS[key] ? tooltipAttributes(RESOURCE_EXPLANATIONS[key]) : ""}>${htmlEscape(resourceLabel(key))}</span><strong>${htmlEscape(sheet.resources[key])}</strong></div>`).join("")}</div>`;
     sections.push(cardSection("resources", "Recursos", content));
   }
   if (show("conditions") && sheet.conditions?.length) {
@@ -1769,8 +1889,8 @@ function getCardStats(sheet, visibleOnly = false) {
     sections.push(cardSection("description", "Descrição", `<p class="card-note-text">${htmlEscape(sheet.description)}</p>`, { defaultCollapsed: true }));
   }
   if (show("spells") && sheet.spells?.length) {
-    const content = `<div class="card-entry-list">${sheet.spells.map((spell) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(spell.name || "Feitiço sem nome")}</strong><span class="chip">${htmlEscape(spell.category || "Básico")} · Nível ${htmlEscape(spell.level || "1")}</span></div><small class="card-entry-costs">MAL ${htmlEscape(spell.mal || "0")} · ENE ${htmlEscape(spell.ene || "0")} · SAN ${htmlEscape(spell.san || "0")}</small>${spell.description ? `<p>${htmlEscape(spell.description)}</p>` : ""}${[spell.range && `Alcance: ${spell.range}`, spell.object && `Objeto / alvo: ${spell.object}`, spell.damage && `Dano / efeito: ${spell.damage}`].filter(Boolean).map((detail) => `<small>${htmlEscape(detail)}</small>`).join("")}</article>`).join("")}</div>`;
-    sections.push(cardSection("spells", "Feitiços", content, { defaultCollapsed: true }));
+    const content = `<div class="card-entry-list">${sheet.spells.map((spell) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(spell.name || `${spellLabel()} sem nome`)}</strong><span class="chip">${htmlEscape(spell.category || "Básico")} · Nível ${htmlEscape(spell.level || "1")}</span></div><small class="card-entry-costs">${htmlEscape(resourceLabel("MAL"))} ${htmlEscape(spell.mal || "0")} · ${htmlEscape(resourceLabel("ENE"))} ${htmlEscape(spell.ene || "0")} · ${htmlEscape(resourceLabel("SAN"))} ${htmlEscape(spell.san || "0")}</small>${spell.description ? `<p>${htmlEscape(spell.description)}</p>` : ""}${[spell.range && `Alcance: ${spell.range}`, spell.object && `Objeto / alvo: ${spell.object}`, spell.damage && `Dano / efeito: ${spell.damage}`].filter(Boolean).map((detail) => `<small>${htmlEscape(detail)}</small>`).join("")}</article>`).join("")}</div>`;
+    sections.push(cardSection("spells", spellLabelPlural(), content, { defaultCollapsed: true }));
   }
   if (show("abilities") && sheet.abilities?.length) {
     const content = `<div class="card-entry-list">${sheet.abilities.map((ability) => `<article class="card-entry-card"><div class="card-entry-heading"><strong>${htmlEscape(ability.name || "Habilidade sem nome")}</strong><span class="chip">${htmlEscape(ability.type || "Ativa")}${ability.hab !== "" ? ` · HAB ${htmlEscape(ability.hab)}` : ""}</span></div>${ability.owned ? `<small class="card-entry-costs">Adquirida</small>` : ""}${ability.test ? `<small>Teste: ${htmlEscape(ability.test)}</small>` : ""}${ability.description ? `<p>${htmlEscape(ability.description)}</p>` : ""}${ability.effect ? `<p><strong>Efeito:</strong> ${htmlEscape(ability.effect)}</p>` : ""}</article>`).join("")}</div>`;
@@ -1810,7 +1930,8 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const highlightMarkup = highlightStats.length
     ? `<div class="card-highlight-stats" aria-label="Destaques da ficha">${highlightStats.map(([key, shortLabel, label, value]) => {
       const explanation = COMBAT_EXPLANATIONS[key] || RESOURCE_EXPLANATIONS[key];
-      return `<div class="card-highlight-stat${explanation ? " help-tooltip" : ""}" ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : `title="${htmlEscape(label)}"`}><span>${shortLabel}</span><strong>${htmlEscape(value === "" || value === undefined || value === null ? "—" : value)}</strong><small>${label}</small></div>`;
+      const displayLabel = RESOURCES.some(([resource]) => resource === key) ? resourceLabel(key) : label;
+      return `<div class="card-highlight-stat${explanation ? " help-tooltip" : ""}" ${explanation ? `data-tooltip="${htmlEscape(explanation)}" tabindex="0"` : `title="${htmlEscape(displayLabel)}"`}><span>${RESOURCES.some(([resource]) => resource === key) ? htmlEscape(resourceShortLabel(key)) : shortLabel}</span><strong>${htmlEscape(value === "" || value === undefined || value === null ? "—" : value)}</strong><small>${htmlEscape(displayLabel)}</small></div>`;
     }).join("")}</div>`
     : "";
   const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}?v=${APP_VERSION}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
@@ -1843,29 +1964,104 @@ function renderCard() {
   bindQuickSearch(sheet, record, item, true);
 }
 
+function systemBrandMarkup() {
+  return `<button class="brand system-brand-button" id="go-home" type="button" aria-label="Voltar para a escolha do cenário"><span class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="" /></span><span><span class="eyebrow">SISTEMA DE RPG</span><span class="system-brand-title">Animadversio</span></span></button>`;
+}
+
 function renderScenarioPicker() {
   const canChoose = !runtime.inOwlbear || runtime.role === "GM";
-  const cards = SCENARIOS.map((scenario) => {
+  const cards = allScenarios().map((scenario) => {
     const inDevelopment = scenario.status !== "playable";
+    const currentAdventure = runtime.settings.adventures.find((entry) => entry.id === runtime.settings.lastAdventureByScenario[scenario.id] && entry.scenarioId === scenario.id);
     const details = inDevelopment
       ? `<p class="scenario-status">Em desenvolvimento</p>`
-      : `<p class="scenario-adventure">Aventura: ${htmlEscape(scenario.adventure)}</p><p class="scenario-details"><strong>Raças:</strong> ${htmlEscape(scenario.races.join(" · "))}</p><p class="scenario-details"><strong>Arquétipos:</strong> ${htmlEscape(scenario.archetypes.join(" · "))}</p>`;
+      : `<p class="scenario-adventure">Aventura atual: ${htmlEscape(currentAdventure?.name || "Nenhuma selecionada")}</p><p class="scenario-details"><strong>${htmlEscape(scenario.raceLabel || "Raças")}:</strong> ${htmlEscape((scenario.races || []).join(" · ") || "Defina as raças")}</p><p class="scenario-details"><strong>Arquétipos:</strong> ${htmlEscape((scenario.archetypes || []).join(" · ") || "Defina os arquétipos")}</p>`;
+    const canOpenScenario = canChoose || scenario.id === runtime.settings.activeScenarioId;
     const action = inDevelopment
       ? `<button class="button secondary" disabled>Em desenvolvimento</button>`
-      : `<button class="button primary" data-scenario-select="${scenario.id}" ${canChoose ? "" : "disabled"}>${scenario.id === "nokma" ? "Usar cenário" : "Escolher cenário"}</button>`;
-    return `<article class="scenario-choice ${inDevelopment ? "is-development" : ""}"><div><span class="section-kicker">${inDevelopment ? "DISPONIBILIDADE" : "CENÁRIO"}</span><h2>${htmlEscape(scenario.name)}</h2>${details}</div>${action}</article>`;
+      : `<button class="button primary" data-scenario-select="${htmlEscape(scenario.id)}" ${canOpenScenario ? "" : "disabled"}>${scenario.id === runtime.settings.activeScenarioId && !canChoose ? "Ver aventuras" : "Escolher cenário"}</button>`;
+    const logo = scenario.logo || "./Animadversio.webp";
+    return `<article class="scenario-choice ${inDevelopment ? "is-development" : ""}"><div class="scenario-card-heading"><img class="scenario-logo" src="${htmlEscape(logo)}" alt="Logo de ${htmlEscape(scenario.name)}" /><div><span class="section-kicker">${inDevelopment ? "DISPONIBILIDADE" : "CENÁRIO"}</span><h2>${htmlEscape(scenario.name)}</h2></div></div>${details}${action}</article>`;
   }).join("");
-  app.innerHTML = `<main class="scenario-picker"><header class="scenario-picker-header"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><span class="section-kicker">ESCOLHA DO CENÁRIO</span><h2>Qual história vamos jogar?</h2><p>O cenário escolhido define as opções de raça e arquétipo da ficha. As fichas e o histórico de cada cenário ficam separados nesta mesa.</p></header><div class="scenario-choice-list">${cards}</div>${runtime.settings.activeScenarioId ? `<button class="text-button scenario-cancel" id="cancel-scenario-picker">Voltar para ${htmlEscape(getScenario()?.name || "o cenário atual")}</button>` : canChoose ? "" : `<p class="readonly-note">Aguardando o Mestre escolher o cenário desta mesa.</p>`}</main>`;
+  const createScenario = canChoose ? `<details class="scenario-create-panel"><summary>+ Criar cenário personalizado</summary><form id="new-scenario-form" class="scenario-create-form"><label class="field"><span>Nome do cenário</span><input name="name" maxlength="100" required placeholder="Ex.: As Terras de ..." /></label><label class="field"><span>Nome da raça (opcional)</span><input name="raceLabel" maxlength="60" value="Raça" /></label><label class="field"><span>Raças (uma por linha)</span><textarea name="races" maxlength="3000" placeholder="Humanos"></textarea></label><label class="field"><span>Arquétipos (um por linha)</span><textarea name="archetypes" maxlength="3000" placeholder="Combatente&#10;Explorador"></textarea></label><label class="field"><span>Logo do cenário (SVG, PNG, JPG ou WebP; até 8 MB)</span><input id="new-scenario-logo" type="file" accept="image/*,.svg" /></label><div class="inline-actions"><button class="button primary" type="submit">Criar cenário</button></div></form></details>` : "";
+  app.innerHTML = `<main class="scenario-picker">${systemBrandMarkup()}<header class="scenario-picker-header"><span class="section-kicker">ESCOLHA DO CENÁRIO</span><h2>Qual história vamos jogar?</h2><p>O cenário escolhido define as opções de raça e arquétipo da ficha. As aventuras e fichas ficam organizadas dentro de cada cenário, nesta mesa.</p></header><div class="scenario-choice-list">${cards}</div>${createScenario}${!canChoose && !runtime.settings.activeScenarioId ? `<p class="readonly-note">Aguardando o Mestre escolher o cenário desta mesa.</p>` : ""}</main>`;
+  document.querySelector("#go-home")?.addEventListener("click", () => { runtime.navigationPage = "scenarios"; runtime.scenarioPickerOpen = false; render(); });
   document.querySelectorAll("[data-scenario-select]").forEach((button) => button.addEventListener("click", () => { void selectScenario(button.dataset.scenarioSelect); }));
-  document.querySelector("#cancel-scenario-picker")?.addEventListener("click", () => {
-    runtime.scenarioPickerOpen = false;
-    render();
+  document.querySelector("#new-scenario-logo")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0]; if (!file) return;
+    try { runtime.draftScenarioLogo = await portraitDataUrl(file); } catch (error) { runtime.notice = error.message || "Não foi possível abrir a logo."; render(); }
   });
+  document.querySelector("#new-scenario-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!canChoose) return;
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") || "").trim(); if (!name) return;
+    const scenario = { id: `custom-${createRecordId()}`, name, logo: runtime.draftScenarioLogo, status: "playable", raceLabel: String(form.get("raceLabel") || "Raça").trim() || "Raça", races: String(form.get("races") || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean), archetypes: String(form.get("archetypes") || "").split(/\r?\n/).map((value) => value.trim()).filter(Boolean) };
+    runtime.settings.customScenarios.push(scenario); runtime.settings = normalizeSettings(runtime.settings); runtime.draftScenarioLogo = "";
+    await saveSettings(); render();
+  });
+}
+
+function createRecordId() {
+  return globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function renderAdventurePicker() {
+  const scenario = getScenario();
+  if (!scenario) { runtime.navigationPage = "scenarios"; renderScenarioPicker(); return; }
+  const canChoose = !runtime.inOwlbear || runtime.role === "GM";
+  const adventures = runtime.settings.adventures.filter((entry) => entry.scenarioId === scenario.id);
+  const cards = adventures.map((adventure) => { const canOpenAdventure = canChoose || adventure.id === runtime.settings.activeAdventureId; return `<article class="scenario-choice adventure-choice"><div class="scenario-card-heading"><img class="scenario-logo adventure-logo" src="${htmlEscape(adventure.logo || "./Animadversio.webp")}" alt="Logo de ${htmlEscape(adventure.name)}" /><div><span class="section-kicker">AVENTURA</span><h2>${htmlEscape(adventure.name)}</h2><p class="scenario-details">Os personagens, o combate e o histórico ficam separados nesta aventura.</p></div></div><button class="button primary" data-adventure-select="${htmlEscape(adventure.id)}" ${canOpenAdventure ? "" : "disabled"}>${runtime.settings.lastAdventureByScenario[scenario.id] === adventure.id ? "Continuar aventura" : "Abrir aventura"}</button></article>`; }).join("");
+  const createAdventure = canChoose ? `<details class="scenario-create-panel" open><summary>+ Aventura Nova</summary><form id="new-adventure-form" class="scenario-create-form"><label class="field"><span>Nome da aventura</span><input name="name" maxlength="120" required placeholder="Nome da aventura" /></label><label class="field"><span>Logo (SVG, PNG, JPG ou WebP; até 8 MB)</span><input id="new-adventure-logo" type="file" accept="image/*,.svg" /></label><div class="inline-actions"><button class="button primary" type="submit">Criar e abrir</button></div></form></details>` : "";
+  app.innerHTML = `<main class="scenario-picker">${systemBrandMarkup()}<header class="scenario-picker-header adventure-picker-header"><button class="text-button" id="back-to-scenarios">← Cenários</button><span class="section-kicker">AVENTURAS DE ${htmlEscape(scenario.name).toUpperCase()}</span><h2>Qual aventura vamos jogar?</h2><p>As aventuras são criadas e salvas nesta mesa. O modelo de ficha e suas personalizações pertencem ao cenário.</p></header><div class="scenario-choice-list">${cards || `<p class="empty-state">Ainda não há aventuras neste cenário.</p>`}</div>${createAdventure}${!canChoose ? `<p class="readonly-note">Aguardando o Mestre escolher uma aventura.</p>` : ""}</main>`;
+  document.querySelector("#go-home")?.addEventListener("click", () => { runtime.navigationPage = "scenarios"; render(); });
+  document.querySelector("#back-to-scenarios")?.addEventListener("click", () => { runtime.navigationPage = "scenarios"; render(); });
+  document.querySelectorAll("[data-adventure-select]").forEach((button) => button.addEventListener("click", () => { void selectAdventure(button.dataset.adventureSelect); }));
+  document.querySelector("#new-adventure-logo")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0]; if (!file) return;
+    try { runtime.draftAdventureLogo = await portraitDataUrl(file); } catch (error) { runtime.notice = error.message || "Não foi possível abrir a logo."; render(); }
+  });
+  document.querySelector("#new-adventure-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!canChoose) return;
+    const name = String(new FormData(event.currentTarget).get("name") || "").trim(); if (!name) return;
+    const adventure = { id: `adventure-${createRecordId()}`, scenarioId: scenario.id, name, logo: runtime.draftAdventureLogo };
+    runtime.settings.adventures.push(adventure); runtime.draftAdventureLogo = "";
+    await selectAdventure(adventure.id);
+  });
+}
+
+async function selectAdventure(adventureId) {
+  const adventure = runtime.settings.adventures.find((entry) => entry.id === adventureId && entry.scenarioId === runtime.settings.activeScenarioId);
+  if (!adventure) return;
+  if (runtime.inOwlbear && runtime.role !== "GM") {
+    if (adventure.id !== runtime.settings.activeAdventureId) return;
+    runtime.navigationPage = ""; render(); return;
+  }
+  await flushPendingSave();
+  runtime.settings.activeAdventureId = adventure.id;
+  runtime.settings.lastAdventureByScenario[adventure.scenarioId] = adventure.id;
+  runtime.navigationPage = "";
+  runtime.scenarioPickerOpen = false;
+  runtime.combatActorId = ""; runtime.combatTargetId = ""; runtime.combatParticipantIds = [];
+  if (runtime.inOwlbear) {
+    const metadata = await OBR.scene.getMetadata();
+    runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...readScenarioCombatState(metadata?.[COMBAT_KEY]) });
+  }
+  await saveSettings();
+  if (!runtime.inOwlbear) {
+    const localRecord = runtime.record || readLocalRecord();
+    const localSheet = getScenarioSheet(localRecord);
+    if (localSheet) { runtime.record = recordForScenario(localRecord); runtime.sheet = normalizeSheet(localSheet); }
+    else { runtime.record = localRecord?.sheet ? { ...storeScenarioSheet(localRecord, blankSheet(), runtime.settings.activeScenarioId, adventure.id), linked: false } : null; runtime.sheet = normalizeSheet(blankSheet()); }
+  }
+  const selected = runtime.items.find((item) => item.id === runtime.selectedItemId && item.layer === "CHARACTER");
+  if (selected && runtime.inOwlbear && !runtime.cardMode && !runtime.tokenInfoMode) await activateCharacter(selected);
+  render();
 }
 
 function renderScenarioDevelopment() {
   const scenario = getScenario();
-  app.innerHTML = `<main class="scenario-picker"><header class="scenario-picker-header"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><span class="section-kicker">${htmlEscape(scenario?.name || "Cenário")}</span><h2>Em desenvolvimento</h2><p>Este cenário ainda não está disponível para criar fichas ou iniciar combates.</p></header>${runtime.role === "GM" || !runtime.inOwlbear ? `<button class="button secondary" id="change-scenario">Escolher outro cenário</button>` : `<p class="readonly-note">Aguardando o Mestre escolher um cenário disponível.</p>`}</main>`;
+  app.innerHTML = `<main class="scenario-picker">${systemBrandMarkup()}<header class="scenario-picker-header"><span class="section-kicker">${htmlEscape(scenario?.name || "Cenário")}</span><h2>Em desenvolvimento</h2><p>Este cenário ainda não está disponível para criar fichas ou iniciar combates.</p></header>${runtime.role === "GM" || !runtime.inOwlbear ? `<button class="button secondary" id="change-scenario">Escolher outro cenário</button>` : `<p class="readonly-note">Aguardando o Mestre escolher um cenário disponível.</p>`}</main>`;
+  document.querySelector("#go-home")?.addEventListener("click", () => { runtime.navigationPage = "scenarios"; render(); });
   document.querySelector("#change-scenario")?.addEventListener("click", () => {
     runtime.scenarioPickerOpen = true;
     render();
@@ -1876,41 +2072,34 @@ function scenarioContextMarkup() {
   const scenario = getScenario();
   if (!scenario) return "";
   const canChoose = !runtime.inOwlbear || runtime.role === "GM";
-  return `<div class="scenario-context"><div><span class="section-kicker">CENÁRIO ATIVO</span><strong>${htmlEscape(scenario.name)}${scenario.adventure ? ` · ${htmlEscape(scenario.adventure)}` : ""}</strong></div>${canChoose ? `<button class="text-button" id="change-scenario">Trocar cenário</button>` : ""}</div>`;
+  return `<div class="scenario-context"><div><span class="section-kicker">CENÁRIO · AVENTURA</span><strong>${htmlEscape(scenario.name)} · ${htmlEscape(getAdventure()?.name || "Sem aventura")}</strong></div>${canChoose ? `<button class="text-button" id="change-scenario">Trocar cenário ou aventura</button>` : ""}</div>`;
+}
+
+function renderScenarioTemplateEditor() {
+  if (runtime.inOwlbear && runtime.role !== "GM") return "";
+  const scenario = getScenario(); if (!scenario) return "";
+  const template = getScenarioTemplate();
+  const archetypes = scenario.archetypes || [];
+  const selectedArchetype = archetypes.includes(runtime.templateEditorArchetype) ? runtime.templateEditorArchetype : (runtime.templateEditorArchetype = archetypes[0] || "");
+  const configuredCosts = template.actionCostsByArchetype[selectedArchetype] || {};
+  const situationRows = template.situationalActions.map((action, index) => `<article class="sheet-entry-editor template-situational-entry"><div class="entry-editor-grid weapon-entry-heading"><label class="field"><span>Ação situacional ${index + 1}${index >= 6 ? " · talento racial" : ""}</span><input data-template-situational="name" data-template-situational-index="${index}" value="${htmlEscape(action.name)}" maxlength="100" placeholder="Nome da ação" /></label><label class="field"><span>Raça (opcional)</span><input data-template-situational="race" data-template-situational-index="${index}" value="${htmlEscape(action.race)}" maxlength="100" placeholder="Disponível para todas" /></label></div><label class="field"><span>Descrição</span><textarea data-template-situational="description" data-template-situational-index="${index}" maxlength="2000" placeholder="Descreva o que a ação permite fazer.">${htmlEscape(action.description)}</textarea></label><div class="entry-editor-grid spell-detail-grid"><label class="field"><span>Recurso pago</span><select data-template-situational="resource" data-template-situational-index="${index}">${COST_RESOURCES.map(([key]) => `<option value="${key}" ${action.resource === key ? "selected" : ""}>${htmlEscape(resourceLabel(key))}</option>`).join("")}</select></label><label class="field"><span>Custo</span><input type="number" min="0" max="99" data-template-situational="resourceCost" data-template-situational-index="${index}" value="${htmlEscape(action.resourceCost)}" /></label><label class="check-line"><input type="checkbox" data-template-situational="costsHab" data-template-situational-index="${index}" ${action.costsHab ? "checked" : ""} /><span>Cobra custo de HAB</span></label></div>${index >= 6 ? `<button class="text-button" data-remove-template-situational="${index}">Remover talento racial</button>` : ""}</article>`).join("");
+  return `<details class="scenario-template-editor" ${runtime.templateEditorOpen ? "open" : ""}><summary>Personalizar modelo deste cenário</summary><p class="subtle">Estas opções valem para todas as aventuras deste cenário nesta mesa. As regras usam códigos internos fixos; alterar um nome muda o texto exibido e não altera os cálculos.</p><div class="template-editor-section"><h3>Nomes dos recursos</h3><div class="form-grid template-label-grid">${RESOURCES.map(([key]) => `<label class="field"><span>${key}</span><input data-template-resource="${key}" value="${htmlEscape(template.resourceLabels[key])}" maxlength="60" /></label>`).join("")}</div><label class="field"><span>Nome de Feitiços (ex.: Poder, Magia ou Técnica)</span><input data-template-spell-label value="${htmlEscape(template.spellLabel)}" maxlength="40" /></label></div><div class="template-editor-section"><h3>Nomes das ações comuns</h3><div class="form-grid template-label-grid">${ACTIONS.map((action) => `<label class="field"><span>${htmlEscape(DEFAULT_ACTION_LABELS[action.key])}</span><input data-template-action="${action.key}" value="${htmlEscape(template.actionLabels[action.key])}" maxlength="60" /></label>`).join("")}</div></div><div class="template-editor-section"><h3>Custos iniciais por arquétipo</h3><label class="field"><span>Arquétipo</span><select id="template-archetype">${archetypes.map((name) => `<option ${name === selectedArchetype ? "selected" : ""}>${htmlEscape(name)}</option>`).join("")}</select></label><div class="form-grid action-cost-grid">${COMBAT_ACTION_COSTS.map(({ key }) => { const configured = configuredCosts[key] || {}; return `<div class="action-cost-row"><strong>${htmlEscape(actionLabel(key))}</strong><label class="field"><span>Recurso</span><select data-template-cost="${key}" data-cost-field="resource">${COST_RESOURCES.map(([resource]) => `<option value="${resource}" ${(configured.resource || "EXE") === resource ? "selected" : ""}>${htmlEscape(resourceLabel(resource))}</option>`).join("")}</select></label><label class="field"><span>Quantidade</span><input type="number" min="0" data-template-cost="${key}" data-cost-field="amount" value="${htmlEscape(configured.amount ?? (key === "attack" ? "2" : key === "help" ? "1" : "0"))}" /></label></div>`; }).join("")}</div><p class="tiny-note">Ao escolher um arquétipo em uma ficha, estes custos são copiados para ela. Custos já configurados em fichas existentes não são sobrescritos.</p></div><div class="template-editor-section"><div class="section-heading"><h3>Ações situacionais (6 a 9)</h3><button class="button secondary" id="add-template-situational" ${template.situationalActions.length >= 9 ? "disabled" : ""}>Adicionar ação</button></div><p class="tiny-note">Preencha os seis espaços do cenário. Os espaços extras podem ser talentos raciais: informe a raça e desligue “Cobra HAB” quando o talento não consumir Habilidade.</p>${situationRows}</div><div class="template-editor-section"><div class="section-heading"><h3>Catálogo geral de armamentos</h3><button class="button secondary" id="add-template-weapon">Adicionar modelo</button></div>${template.weaponTemplates.map((weapon, index) => `<article class="sheet-entry-editor template-weapon-entry"><div class="entry-editor-grid weapon-entry-heading"><label class="field"><span>Nome</span><input data-template-weapon-field="name" data-template-weapon-index="${index}" value="${htmlEscape(weapon.name || "")}" /></label><label class="field"><span>Dano</span><input data-template-weapon-field="damage" data-template-weapon-index="${index}" value="${htmlEscape(weapon.damage || "1D6")}" /></label><label class="field"><span>Raridade</span><input data-template-weapon-field="rarity" data-template-weapon-index="${index}" value="${htmlEscape(weapon.rarity || "")}" /></label></div><label class="field"><span>Descrição e regras</span><textarea data-template-weapon-field="description" data-template-weapon-index="${index}">${htmlEscape(weapon.description || "")}</textarea></label><button class="text-button" data-remove-template-weapon="${index}">Remover modelo</button></article>`).join("") || `<p class="tiny-note">Nenhum armamento cadastrado no modelo.</p>`}</div></details>`;
 }
 
 async function selectScenario(scenarioId) {
   const scenario = getScenario(scenarioId);
-  if (!scenario || scenario.status !== "playable" || (runtime.inOwlbear && runtime.role !== "GM")) return;
+  if (!scenario || scenario.status !== "playable") return;
+  if (runtime.inOwlbear && runtime.role !== "GM") {
+    if (scenarioId !== runtime.settings.activeScenarioId) return;
+    runtime.navigationPage = "adventures"; render(); return;
+  }
   await flushPendingSave();
   runtime.settings.activeScenarioId = scenarioId;
+  runtime.settings.activeAdventureId = "";
+  runtime.navigationPage = "adventures";
   runtime.scenarioPickerOpen = false;
-  runtime.combatActorId = "";
-  runtime.combatTargetId = "";
-  runtime.combatParticipantIds = [];
-  const sceneMetadata = runtime.inOwlbear ? await OBR.scene.getMetadata() : {};
-  runtime.combatState = normalizeCombatState({
-    round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null,
-    ...readScenarioCombatState(sceneMetadata?.[COMBAT_KEY], scenarioId),
-  });
+  runtime.combatActorId = ""; runtime.combatTargetId = ""; runtime.combatParticipantIds = [];
   await saveSettings();
-  if (!runtime.inOwlbear) {
-    let localRecord = runtime.record || readLocalRecord();
-    if (localRecord?.sheet && !localRecord.sheetsByScenario && !localRecord.scenarioId) {
-      localRecord = { ...localRecord, scenarioId: "pernopola", sheetsByScenario: { ["pernopola"]: structuredClone(localRecord.sheet) } };
-    }
-    const localSheet = getScenarioSheet(localRecord, scenarioId);
-    if (localSheet) {
-      runtime.record = recordForScenario(localRecord, scenarioId);
-      runtime.sheet = normalizeSheet(localSheet);
-    } else {
-      const draft = normalizeSheet(blankSheet());
-      runtime.record = localRecord?.sheet ? { ...storeScenarioSheet(localRecord, draft, scenarioId), linked: false } : null;
-      runtime.sheet = draft;
-    }
-  }
-  const selected = runtime.items.find((item) => item.id === runtime.selectedItemId && item.layer === "CHARACTER");
-  if (selected && runtime.inOwlbear && !runtime.cardMode && !runtime.tokenInfoMode) await activateCharacter(selected);
   render();
 }
 
@@ -1925,8 +2114,12 @@ function render() {
     renderCard();
     return;
   }
-  if (runtime.scenarioPickerOpen || !runtime.settings.activeScenarioId) {
+  if (runtime.navigationPage === "scenarios" || runtime.scenarioPickerOpen || !runtime.settings.activeScenarioId) {
     renderScenarioPicker();
+    return;
+  }
+  if (runtime.navigationPage === "adventures" || !runtime.settings.activeAdventureId) {
+    renderAdventurePicker();
     return;
   }
   if (getScenario()?.status !== "playable") {
@@ -1950,7 +2143,7 @@ function render() {
   }
   const combatActor = combatants.find((entry) => entry.item.id === runtime.combatActorId);
   if (!runtime.combatParticipantIds.length && combatActor && combatActor.sheet.actorType !== "enemy") runtime.combatParticipantIds = [combatActor.item.id];
-  const activeAbilities = (combatActor?.sheet.abilities || []).map((ability, index) => ({ ability, index })).filter(({ ability }) => ability.type === "Ativa" && ability.owned !== false);
+  const activeAbilities = (combatActor?.sheet.abilities || []).map((ability, index) => ({ ability, index })).filter(({ ability }) => ability.type === "Ativa" && ability.owned !== false && situationalActionMatchesRace(ability, combatActor?.sheet.race));
   const actorIsEnemy = combatActor?.sheet.actorType === "enemy";
   const actorWeapons = actorIsEnemy ? combatActor?.sheet.enemyAttacks || [] : combatActor?.sheet.weapons || [];
   if (Number(runtime.combatWeaponIndex) >= actorWeapons.length) runtime.combatWeaponIndex = "0";
@@ -1958,7 +2151,7 @@ function render() {
   else if (runtime.combatActionType === "enemy-attack") runtime.combatActionType = "attack";
   const actionOptions = actorIsEnemy
     ? [{ value: "enemy-attack", label: "Ataque inimigo" }]
-    : [{ value: "attack", label: "Ataque" }, { value: "autodefense", label: "Autodefesa" }, { value: "help", label: "Ajuda" }, { value: "ability", label: "Habilidade situacional" }, { value: "spell", label: "Feitiço (custa 2 ações)" }, { value: "union", label: "União (ação coletiva)" }, { value: "critical", label: "Ataque Crítico (ação coletiva)" }];
+    : [{ value: "attack", label: actionLabel("attack") }, { value: "autodefense", label: actionLabel("autodefense") }, { value: "help", label: actionLabel("help") }, { value: "ability", label: "Habilidade situacional" }, { value: "spell", label: `${getScenarioTemplate().spellLabel} (custa 2 ações)` }, { value: "union", label: "União (ação coletiva)" }, { value: "critical", label: "Ataque Crítico (ação coletiva)" }];
   if (!actionOptions.some(({ value }) => value === runtime.combatActionType)) runtime.combatActionType = actionOptions[0]?.value || "attack";
   const currentTurnEntry = (runtime.combatState.order || []).find((entry) => entry.itemId === runtime.combatActorId);
   const currentActorIndex = Number(runtime.combatState.currentIndex) || 0;
@@ -1979,9 +2172,9 @@ function render() {
       : selectedAction === "autodefense"
         ? `<label class="field"><span>Como a Autodefesa é narrada</span><select id="defense-story"><option>Esquiva</option><option>Defesa</option><option>Fuga</option></select></label>`
         : selectedAction === "ability"
-          ? `<label class="field"><span>Habilidade ativa</span><select id="combat-ability">${activeAbilities.length ? activeAbilities.map(({ ability, index }) => `<option value="${index}" ${String(index) === String(runtime.combatAbilityIndex) ? "selected" : ""}>${htmlEscape(ability.name || `Habilidade ${index + 1}`)} · custo ${htmlEscape(ability.resourceCost || "0")} ${htmlEscape(ability.resource || "EXE")}</option>`).join("") : "<option value=\"\">Nenhuma habilidade ativa cadastrada</option>"}</select></label>`
+          ? `<label class="field"><span>Habilidade ativa</span><select id="combat-ability">${activeAbilities.length ? activeAbilities.map(({ ability, index }) => `<option value="${index}" ${String(index) === String(runtime.combatAbilityIndex) ? "selected" : ""}>${htmlEscape(ability.name || `Habilidade ${index + 1}`)} · custo ${htmlEscape(ability.resource === "HAB" && ability.costsHab === false ? "0" : ability.resourceCost || "0")} ${htmlEscape(resourceLabel(ability.resource || "EXE"))}</option>`).join("") : "<option value=\"\">Nenhuma habilidade ativa cadastrada</option>"}</select></label>`
            : selectedAction === "spell"
-             ? `<label class="field"><span>Feitiço</span><select id="combat-spell">${(combatActor?.sheet.spells || []).length ? combatActor.sheet.spells.map((spell, index) => `<option value="${index}" ${String(index) === String(runtime.combatSpellIndex) ? "selected" : ""}>${htmlEscape(spell.name || `Feitiço ${index + 1}`)} · ${htmlEscape(spell.category)} · 2 ações</option>`).join("") : "<option value=\"\">Nenhum feitiço cadastrado</option>"}</select></label>`
+             ? `<label class="field"><span>${htmlEscape(spellLabel())}</span><select id="combat-spell">${(combatActor?.sheet.spells || []).length ? combatActor.sheet.spells.map((spell, index) => `<option value="${index}" ${String(index) === String(runtime.combatSpellIndex) ? "selected" : ""}>${htmlEscape(spell.name || `${spellLabel()} ${index + 1}`)} · ${htmlEscape(spell.category)} · 2 ações</option>`).join("") : `<option value="">Nenhum registro de ${htmlEscape(spellLabel().toLowerCase())}</option>`}</select></label>`
              : selectedAction === "union" || selectedAction === "critical"
                ? `<div class="collective-participants"><div class="section-title-line"><strong>Participantes (mínimo 2)</strong>${helpIconButton("Ação coletiva", `Ação coletiva que consome três ações. Cada participante paga ${selectedAction === "union" ? "3" : "4"} MOB e perde o turno, mesmo se falhar. Só é permitida uma ação coletiva por rodada.`, "Exemplo: em União, dois participantes pagam 3 MOB cada e ambos perdem o turno.")}</div>${availableCollectiveParticipants.map((entry) => `<label class="check-line"><input type="checkbox" data-collective-participant="${htmlEscape(entry.item.id)}" ${runtime.combatParticipantIds.includes(entry.item.id) ? "checked" : ""} /><span>${htmlEscape(actorName(entry))}</span></label>`).join("")}</div>`
                : "";
@@ -1990,10 +2183,10 @@ function render() {
   const status = runtime.inOwlbear
     ? `${runtime.role === "GM" ? "Mestre" : "Jogador"} · ${htmlEscape(runtime.playerName)}`
     : "Prévia local · abra no Owlbear para sincronizar com a mesa";
-  const resourceFields = RESOURCES.filter(([key]) => key !== "PDM" && (!isEnemy || key === "VIT"));
+  const resourceFields = RESOURCES.filter(([key]) => key !== "PDM" && (!isEnemy || key === "VIT")).map(([key]) => [key, resourceLabel(key)]);
   const highlightFields = isEnemy
-    ? `${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`
-    : `${inputField("Vitalidade (VIT)", "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField("Sanidade (SAN)", "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN })}${inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField("Pontos de Melhoria (PDM)", "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`;
+    ? `${inputField(resourceLabel("VIT"), "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`
+    : `${inputField(resourceLabel("VIT"), "resources.VIT", runtime.sheet.resources.VIT, { type: "number", min: 0, max: derivedResourceCap("VIT", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.VIT })}${inputField(resourceLabel("SAN"), "resources.SAN", runtime.sheet.resources.SAN, { type: "number", min: 0, max: derivedResourceCap("SAN", runtime.sheet.attributes) ?? undefined, step: 1, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.SAN })}${inputField("Habilidade de Combate (HDC)", "combat.hdc", runtime.sheet.combat.hdc, { type: "number", min: 0, className: "highlight-input", editGroup: "combat", tooltip: COMBAT_EXPLANATIONS.HDC })}${inputField("Taxa de Proteção (TDP)", "resources.TDP", runtime.sheet.resources.TDP, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.TDP })}${inputField(resourceLabel("PDM"), "resources.PDM", runtime.sheet.resources.PDM, { type: "number", min: 0, className: "highlight-input", editGroup: "resources", tooltip: RESOURCE_EXPLANATIONS.PDM })}${inputField("Nível", "level", runtime.sheet.level, { type: "number", min: 1, className: "highlight-input", editGroup: "identity" })}`;
   const highlightSection = `<div class="sheet-section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><div class="section-title-line"><h2>Destaques da ficha</h2>${helpIconButton("Destaques da ficha", "Use estes campos para consultar e ajustar rapidamente os valores mais acessados durante o jogo. Os valores máximos derivados continuam limitados pelos atributos.", "Exemplo: altere VIT após receber dano; o máximo permitido segue o VIG da ficha.")}</div></div></div><div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${highlightFields}</div>`;
   const enemyCombatProfile = isEnemy ? renderEnemyCombatEditor(runtime.sheet, record) : "";
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
@@ -2017,18 +2210,19 @@ function render() {
 
   app.innerHTML = `
     <div class="shell">
-      <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (1 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
+      <header class="topbar">${systemBrandMarkup()}<div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (1 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
       ${scenarioContextMarkup()}
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "inventory" ? "active" : ""}" data-tab="inventory">Inventário</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${renderQuickSearch(runtime.sheet, record, selected, false)}
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
+      ${runtime.openTab === "sheet" ? renderScenarioTemplateEditor() : ""}
       <section class="tab-panel ${runtime.openTab === "sheet" ? "active" : ""}" data-panel="sheet" data-type-selected="${actorType ? "true" : "false"}">
         <div class="sheet-type-picker"><span class="section-kicker">PRIMEIRO PASSO</span><div class="field">${fieldTitleMarkup("Tipo de ficha", "Escolha se o token representa Personagem, NPC ou Inimigo. Essa seleção define os campos, permissões e opções disponíveis na ficha.", "Exemplo: escolha Inimigo para liberar ND, MS, ataques e recompensas.", "actor-type")}<select id="actor-type" data-field="actorType" data-edit-group="type" ${canEditField("type", record) ? "" : "disabled"}><option value="" ${actorType ? "" : "selected"}>Escolha: Personagem, NPC ou Inimigo</option><option value="player" ${actorType === "player" ? "selected" : ""}>Personagem</option><option value="ally" ${actorType === "ally" ? "selected" : ""}>NPC</option><option value="enemy" ${actorType === "enemy" ? "selected" : ""}>Inimigo</option></select></div></div>
         <div class="link-row"><div><span class="section-kicker">TOKEN SELECIONADO</span><strong>${htmlEscape(activeName)}</strong></div><button class="button secondary" id="link-character" ${canLinkSelected ? "" : "disabled"}>Criar/vincular ficha</button></div>
         ${!actorType ? `<div class="empty-state"><span>Escolha primeiro o tipo de ficha</span><p>Depois de escolher, os campos da ficha e o vínculo com o token ficam disponíveis.</p></div>` : ""}
         ${runtime.inOwlbear && runtime.role === "GM" ? `<label class="field owner-field"><span>Jogador responsável</span><select id="owner-select"><option value="">Sem jogador vinculado</option>${playerOptions(record)}</select></label><p class="owner-help">Essa opção vincula a ficha e libera os campos autorizados. Para dar controle exclusivo do token, ative “Somente proprietário” nas permissões de Personagens e atribua o proprietário pelo menu “Owner” do Owlbear. Se aparecer um código em vez do nome, peça para a pessoa abrir Animadversio uma vez.</p>` : ""}
         ${permissionNote}
-        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">Feitiços</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "enemy-attacks" ? "active" : ""}" data-sheet-tab="enemy-attacks">Ataques</button><button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
+        <div class="sheet-tabs" role="tablist" aria-label="Seções da ficha"><button class="sheet-tab ${runtime.sheetSection === "data" ? "active" : ""}" data-sheet-tab="data">Dados</button><button class="sheet-tab ${runtime.sheetSection === "inventory" ? "active" : ""}" data-sheet-tab="inventory">Inventário</button><button class="sheet-tab ${runtime.sheetSection === "background" ? "active" : ""}" data-sheet-tab="background">Antecedentes</button><button class="sheet-tab ${runtime.sheetSection === "description" ? "active" : ""}" data-sheet-tab="description">Descrição</button><button class="sheet-tab ${runtime.sheetSection === "spells" ? "active" : ""}" data-sheet-tab="spells">${htmlEscape(spellLabelPlural())}</button><button class="sheet-tab ${runtime.sheetSection === "abilities" ? "active" : ""}" data-sheet-tab="abilities">Habilidades</button>${!isEnemy ? `<button class="sheet-tab ${runtime.sheetSection === "weapons" ? "active" : ""}" data-sheet-tab="weapons">Armamentos</button>` : `<button class="sheet-tab ${runtime.sheetSection === "enemy-attacks" ? "active" : ""}" data-sheet-tab="enemy-attacks">Ataques</button><button class="sheet-tab ${runtime.sheetSection === "rewards" ? "active" : ""}" data-sheet-tab="rewards">Recompensas</button>`}</div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "data" ? "active" : ""} ${localSectionIsCollapsed("sheet-data") ? "local-collapsed" : ""}" data-sheet-panel="data" ${localSectionAttributes("sheet-data")}>
         ${localPanelControls("sheet-data")}
         <div class="sheet-section-heading"><div><span class="section-kicker">${sheetTitle(actorType).toUpperCase()}</span><div class="section-title-line"><h2>Identificação</h2>${helpIconButton("Identificação", "Registre o nome, jogador responsável, Arquétipo e Raça desta ficha. O nome do personagem aparece no token e na carta.", "Exemplo: nome Durin – Arthur; jogador SrBubolisco; Arquétipo Guardião; Raça Cerreno.")}</div></div><span class="tiny-note">Salvamento automático</span></div>
@@ -2051,7 +2245,7 @@ function render() {
         <div class="condition-grid">${CONDITIONS.map((condition) => `<label class="check-chip condition-tooltip" data-tooltip="${htmlEscape(CONDITION_EXPLANATIONS[condition])}" aria-label="${htmlEscape(`${condition}. ${CONDITION_EXPLANATIONS[condition]}`)}"><input type="checkbox" data-condition="${htmlEscape(condition)}" ${runtime.sheet.conditions.includes(condition) ? "checked" : ""} ${canEditField("conditions", record) ? "" : "disabled"} /><span>${htmlEscape(condition)}</span></label>`).join("")}</div>
         ${!isEnemy && runtime.sheet.conditions.includes("Morto(a)") ? `<div class="survival-panel"><div><div class="section-title-line"><span class="section-kicker">SOBREVIDA</span>${helpIconButton("Sobrevida", "A ficha concede até três tentativas de Sobrevida. Em cada tentativa role 1D6: resultado 3 ou maior é sucesso. Se as três tentativas fracassarem, o personagem morre.", "Exemplo: resultados 2, 5, 1 são dois fracassos e um sucesso; o personagem sobrevive.")}</div><strong>${runtime.sheet.survival.failures}/3 fracassos · ${runtime.sheet.survival.attempts}/3 tentativas</strong></div><button class="button primary" id="roll-survival" ${canManageOwnedRule(record) && !runtime.sheet.survival.finished && runtime.sheet.survival.attempts < 3 ? "" : "disabled"}>${runtime.sheet.survival.finished ? (runtime.sheet.survival.failures >= 3 ? "Sobrevida encerrada" : "Sobreviveu") : `Tentar Sobrevida (${3 - runtime.sheet.survival.attempts} restante${runtime.sheet.survival.attempts === 2 ? "" : "s"})`}</button></div>` : ""}
         <div class="section-heading"><div><span class="section-kicker">CARTA DO PERSONAGEM</span><div class="section-title-line"><h2>O que o Mestre mostra</h2>${helpIconButton("Visibilidade da carta", "Marque os dados e seções que o Mestre pode exibir na carta compartilhada. Preferências locais de ocultação continuam visíveis somente para quem as escolheu.", "Exemplo: desmarque Atributos para retirar esses valores da carta pública.")}</div></div><span class="tiny-note">Apenas o Mestre controla a carta</span></div>
-        <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${label}</span></label>`).join("")}</div>
+        <div class="visibility-grid">${visibilityFields.map(([key, label]) => `<label class="check-line"><input type="checkbox" data-visible="${key}" ${runtime.sheet.visible.includes(key) ? "checked" : ""} ${canEditField("cardVisibility", record) ? "" : "disabled"} /><span>${RESOURCES.some(([resource]) => resource === key) ? resourceLabel(key) : key === "spells" ? spellLabelPlural() : label}</span></label>`).join("")}</div>
         ${permissionPanel}
         <div class="bottom-pad"></div>
         </div>
@@ -2072,12 +2266,13 @@ function render() {
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "spells" ? "active" : ""} ${localSectionIsCollapsed("spells") ? "local-collapsed" : ""}" data-sheet-panel="spells" ${localSectionAttributes("spells")}>
           ${localPanelControls("spells")}
-          <div class="section-heading"><div><span class="section-kicker">PODERES ARCANOS</span><div class="section-title-line"><h2>Feitiços</h2>${helpIconButton("Feitiços", "Cadastre até três Feitiços: um Básico, um Forte e um Épico. Informe nível, custos, descrição e efeito; o Mestre escolhe o que aparece na carta.", "Exemplo: um Feitiço Básico custa os recursos indicados, usa o nível da ficha e descreve seu efeito no combate ou na narrativa.")}</div></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar feitiço (${runtime.sheet.spells.length}/3)</button></div>
+          <div class="section-heading"><div><span class="section-kicker">PODERES E TÉCNICAS</span><div class="section-title-line"><h2>${htmlEscape(spellLabelPlural())}</h2>${helpIconButton(spellLabelPlural(), `Cadastre até três ${spellLabelPlural()}: um Básico, um Forte e um Épico. Informe nível, custos, descrição e efeito; o Mestre escolhe o que aparece na carta.`, `Exemplo: um ${spellLabel()} Básico usa os recursos indicados, o nível da ficha e descreve seu efeito no combate ou na narrativa.`)}</div></div><button class="button secondary" id="add-spell" ${runtime.sheet.spells.length >= SPELL_CATEGORIES.length || !canEditField("spells", record) ? "disabled" : ""}>Adicionar ${htmlEscape(spellLabel().toLowerCase())} (${runtime.sheet.spells.length}/3)</button></div>
           ${renderSpellEditor(runtime.sheet, record)}
         </div>
         <div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "abilities" ? "active" : ""} ${localSectionIsCollapsed("abilities") ? "local-collapsed" : ""}" data-sheet-panel="abilities" ${localSectionAttributes("abilities")}>
           ${localPanelControls("abilities")}
           <div class="section-heading"><div><span class="section-kicker">TÉCNICAS E TALENTOS</span><div class="section-title-line"><h2>Habilidades</h2>${helpIconButton("Habilidades", "Registre habilidades passivas ou ativas, o valor de HAB, teste, atributo, recurso pago e efeito. Efeitos automáticos opcionais podem causar dano, curar, proteger, reduzir ND/TDP ou retirar turno.", "Exemplo: uma habilidade ativa pode exigir teste de HAB, custar 2 EXE e curar 1D6 VIT se for bem-sucedida.")}</div></div><button class="button secondary" id="add-ability" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar habilidade</button></div>
+          ${availableSituationalActions(runtime.sheet).length ? `<div class="scenario-action-import"><label class="field"><span>Modelo de ação situacional do cenário</span><select id="situational-template-select">${availableSituationalActions(runtime.sheet).map((action) => `<option value="${action.templateIndex}">${htmlEscape(action.name)}${action.race ? ` · ${htmlEscape(action.race)}` : ""}</option>`).join("")}</select></label><button class="button secondary" id="import-situational-action" ${canEditField("abilities", record) ? "" : "disabled"}>Adicionar à ficha</button></div>` : ""}
           ${renderAbilityEditor(runtime.sheet, record)}
         </div>
         ${!isEnemy ? `<div class="sheet-subpanel local-sheet-section ${runtime.sheetSection === "weapons" ? "active" : ""} ${localSectionIsCollapsed("weapons") ? "local-collapsed" : ""}" data-sheet-panel="weapons" ${localSectionAttributes("weapons")}>
@@ -2104,7 +2299,7 @@ function render() {
       <section class="tab-panel ${runtime.openTab === "rolls" ? "active" : ""}" data-panel="rolls">
         <div class="section-heading"><div><span class="section-kicker">ROLAGEM ANIMADVERSIO</span><h2>Ações rápidas</h2></div></div>
         ${renderMsPanel()}
-        <div class="roll-grid">${ACTIONS.map((action, index) => `<div class="roll-action-card"><button class="roll-button" data-roll="${index}" aria-label="${htmlEscape(`${action.name}. ${ACTION_EXPLANATIONS[action.key]}`)}"><span class="roll-icon">2D6</span><span><strong class="help-tooltip" data-tooltip="${htmlEscape(ACTION_EXPLANATIONS[action.key])}" tabindex="0">${action.name}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>${helpIconButton(action.name, ACTION_EXPLANATIONS[action.key], ACTION_HELP_EXAMPLES[action.key], "help-icon roll-help-icon")}<button class="roll-mod-toggle" type="button" data-mod-toggle="${action.key}" aria-expanded="false" title="Abrir modificador de ${action.name}">MOD</button><div class="roll-mod-editor" data-mod-editor="${action.key}" hidden>${inputField(`Modificador (MOD) · ${action.name}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })}</div></div>`).join("")}</div>
+        <div class="roll-grid">${ACTIONS.map((action, index) => { const displayName = actionLabel(action.key); return `<div class="roll-action-card"><button class="roll-button" data-roll="${index}" aria-label="${htmlEscape(`${displayName}. ${ACTION_EXPLANATIONS[action.key]}`)}"><span class="roll-icon">2D6</span><span><strong class="help-tooltip" data-tooltip="${htmlEscape(ACTION_EXPLANATIONS[action.key])}" tabindex="0">${htmlEscape(displayName)}</strong><small>${action.attribute} · ${action.note}</small></span><span class="arrow">↗</span></button>${helpIconButton(displayName, ACTION_EXPLANATIONS[action.key], ACTION_HELP_EXAMPLES[action.key], "help-icon roll-help-icon")}<button class="roll-mod-toggle" type="button" data-mod-toggle="${action.key}" aria-expanded="false" title="Abrir modificador de ${htmlEscape(displayName)}">MOD</button><div class="roll-mod-editor" data-mod-editor="${action.key}" hidden>${inputField(`Modificador (MOD) · ${displayName}`, `modifiers.${action.key}`, runtime.sheet.modifiers[action.key], { type: "number", editGroup: "rollModifiers" })}</div></div>`; }).join("")}</div>
         ${renderCustomRollPanel()}
         <div class="section-heading result-heading"><div><span class="section-kicker">MESA</span><h2>Resultados recentes</h2></div><button class="text-button" id="clear-rolls">Limpar recentes</button></div>
         <p class="subtle">A lista recomeça após 20 rolagens. Todas continuam disponíveis no Histórico.</p>
@@ -2227,9 +2422,89 @@ async function portraitDataUrl(file) {
 function bindEvents() {
   document.querySelector("#change-scenario")?.addEventListener("click", async () => {
     await flushPendingSave();
-    runtime.scenarioPickerOpen = true;
+    runtime.navigationPage = "scenarios";
+    runtime.scenarioPickerOpen = false;
     render();
   });
+  document.querySelector("#go-home")?.addEventListener("click", async () => {
+    await flushPendingSave();
+    runtime.navigationPage = "scenarios";
+    runtime.scenarioPickerOpen = false;
+    render();
+  });
+  const templateForEdit = () => {
+    const scenarioId = runtime.settings.activeScenarioId;
+    const template = { ...(runtime.settings.scenarioTemplates?.[scenarioId] || {}) };
+    template.resourceLabels = { ...(template.resourceLabels || {}) };
+    template.actionLabels = { ...(template.actionLabels || {}) };
+    template.actionCostsByArchetype = { ...(template.actionCostsByArchetype || {}) };
+    template.weaponTemplates = Array.isArray(template.weaponTemplates) ? [...template.weaponTemplates] : [];
+    template.situationalActions = Array.isArray(template.situationalActions) ? [...template.situationalActions] : getScenarioTemplate(scenarioId).situationalActions;
+    while (template.situationalActions.length < 6) template.situationalActions.push({ name: "", description: "", race: "", resource: "HAB", resourceCost: "1", costsHab: true });
+    runtime.settings.scenarioTemplates = { ...(runtime.settings.scenarioTemplates || {}), [scenarioId]: template };
+    return template;
+  };
+  document.querySelector(".scenario-template-editor")?.addEventListener("toggle", (event) => { runtime.templateEditorOpen = event.currentTarget.open; });
+  document.querySelectorAll("[data-template-resource]").forEach((input) => input.addEventListener("change", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    templateForEdit().resourceLabels[input.dataset.templateResource] = input.value.trim() || DEFAULT_RESOURCE_LABELS[input.dataset.templateResource];
+    runtime.templateEditorOpen = true;
+    await saveSettings(); render();
+  }));
+  document.querySelectorAll("[data-template-action]").forEach((input) => input.addEventListener("change", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    templateForEdit().actionLabels[input.dataset.templateAction] = input.value.trim() || DEFAULT_ACTION_LABELS[input.dataset.templateAction];
+    runtime.templateEditorOpen = true;
+    await saveSettings(); render();
+  }));
+  document.querySelector("[data-template-spell-label]")?.addEventListener("change", async (event) => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    templateForEdit().spellLabel = event.target.value.trim() || "Feitiço"; runtime.templateEditorOpen = true; await saveSettings(); render();
+  });
+  document.querySelector("#template-archetype")?.addEventListener("change", (event) => { runtime.templateEditorArchetype = event.target.value; runtime.templateEditorOpen = true; render(); });
+  document.querySelectorAll("[data-template-cost]").forEach((input) => input.addEventListener(input.tagName === "SELECT" ? "change" : "change", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const template = templateForEdit();
+    const archetype = runtime.templateEditorArchetype || getScenario()?.archetypes?.[0] || "";
+    template.actionCostsByArchetype[archetype] ||= {};
+    template.actionCostsByArchetype[archetype][input.dataset.templateCost] ||= {};
+    template.actionCostsByArchetype[archetype][input.dataset.templateCost][input.dataset.costField] = input.value;
+    await saveSettings();
+  }));
+  document.querySelectorAll("[data-template-situational]").forEach((input) => input.addEventListener("change", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const action = templateForEdit().situationalActions[Number(input.dataset.templateSituationalIndex)];
+    if (!action) return;
+    action[input.dataset.templateSituational] = input.type === "checkbox" ? input.checked : input.value;
+    await saveSettings();
+  }));
+  document.querySelector("#add-template-situational")?.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const actions = templateForEdit().situationalActions;
+    if (actions.length >= 9) return;
+    actions.push({ name: "", description: "", race: "", resource: "HAB", resourceCost: "1", costsHab: true });
+    await saveSettings(); render();
+  });
+  document.querySelectorAll("[data-remove-template-situational]").forEach((button) => button.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const actions = templateForEdit().situationalActions;
+    const index = Number(button.dataset.removeTemplateSituational);
+    if (index < 6 || index >= actions.length) return;
+    actions.splice(index, 1); await saveSettings(); render();
+  }));
+  document.querySelectorAll("[data-template-weapon-field]").forEach((input) => input.addEventListener("change", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    const template = templateForEdit(); const weapon = template.weaponTemplates[Number(input.dataset.templateWeaponIndex)];
+    if (!weapon) return; weapon[input.dataset.templateWeaponField] = input.value; await saveSettings();
+  }));
+  document.querySelector("#add-template-weapon")?.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    templateForEdit().weaponTemplates.push({ name: "", damage: "1D6", rarity: "", description: "" }); await saveSettings(); render();
+  });
+  document.querySelectorAll("[data-remove-template-weapon]").forEach((button) => button.addEventListener("click", async () => {
+    if (runtime.inOwlbear && runtime.role !== "GM") return;
+    templateForEdit().weaponTemplates.splice(Number(button.dataset.removeTemplateWeapon), 1); await saveSettings(); render();
+  }));
   document.querySelectorAll("[data-help-open]").forEach((button) => button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -2312,6 +2587,12 @@ function bindEvents() {
         input.value = value;
       }
       runtime.sheet[group][key] = value;
+      if (group === "identity" && key === "archetype") {
+        const configured = getScenarioTemplate().actionCostsByArchetype[value];
+        if (configured) for (const { key: actionKey } of COMBAT_ACTION_COSTS) {
+          if (configured[actionKey]) runtime.sheet.actionCosts[actionKey] = { ...runtime.sheet.actionCosts[actionKey], ...configured[actionKey] };
+        }
+      }
       if (input.dataset.field === "combat.nd" && runtime.sheet.actorType === "enemy") {
         runtime.sheet.combat.hdc = value === "" ? "" : String(Math.max(0, Number(value)) * 3);
         document.querySelectorAll(".derived-combat-stat strong").forEach((node) => { node.textContent = runtime.sheet.combat.hdc || "—"; });
@@ -2417,6 +2698,11 @@ function bindEvents() {
       const ability = runtime.sheet.abilities[Number(input.dataset.abilityIndex)];
       if (!ability) return;
       ability[input.dataset.abilityField] = input.type === "checkbox" ? input.checked : input.value;
+      if (ability.resource === "HAB" && ability.costsHab === false) {
+        ability.resourceCost = "0";
+        const costInput = document.querySelector(`[data-ability-field="resourceCost"][data-ability-index="${input.dataset.abilityIndex}"]`);
+        if (costInput) costInput.value = "0";
+      }
       scheduleSave();
     });
   });
@@ -2436,6 +2722,13 @@ function bindEvents() {
     runtime.sheetSection = "weapons";
     scheduleSave();
     render();
+  });
+  document.querySelector("#add-weapon-from-template")?.addEventListener("click", () => {
+    if (!canEditField("equipment") || runtime.sheet.weapons.length >= 2) return;
+    const templateWeapon = getScenarioTemplate().weaponTemplates[Number(document.querySelector("#weapon-template-select")?.value) || 0];
+    if (!templateWeapon) return;
+    runtime.sheet.weapons.push({ name: "", damage: "1D6", rarity: "", description: "", ...templateWeapon });
+    runtime.sheetSection = "weapons"; scheduleSave(); render();
   });
   document.querySelectorAll("[data-remove-weapon]").forEach((button) => button.addEventListener("click", () => {
     if (!canEditField("equipment")) return;
@@ -2473,7 +2766,16 @@ function bindEvents() {
   }));
   document.querySelector("#add-ability")?.addEventListener("click", () => {
     if (!canEditField("abilities")) return;
-    runtime.sheet.abilities.push({ name: "", type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: "EXE", resourceCost: "0", effectType: "none", effectAmount: "", description: "", effect: "", owned: true });
+    runtime.sheet.abilities.push({ name: "", type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: "EXE", resourceCost: "0", race: "", costsHab: true, effectType: "none", effectAmount: "", description: "", effect: "", owned: true });
+    runtime.sheetSection = "abilities";
+    scheduleSave();
+    render();
+  });
+  document.querySelector("#import-situational-action")?.addEventListener("click", () => {
+    if (!canEditField("abilities")) return;
+    const action = getScenarioTemplate().situationalActions[Number(document.querySelector("#situational-template-select")?.value)];
+    if (!action?.name.trim() || !situationalActionMatchesRace(action, runtime.sheet.race)) return;
+    runtime.sheet.abilities.push({ name: action.name, type: "Ativa", hab: "", test: "", attribute: "VIG", targetDice: "1", resource: action.resource || "HAB", resourceCost: action.resource === "HAB" && action.costsHab === false ? "0" : action.resourceCost || "0", race: action.race || "", costsHab: action.costsHab !== false, effectType: "none", effectAmount: "", description: action.description || "", effect: "", owned: true });
     runtime.sheetSection = "abilities";
     scheduleSave();
     render();
@@ -2765,7 +3067,8 @@ async function flushPendingSave() {
 }
 
 async function saveSettings() {
-  if (!runtime.inOwlbear || runtime.role !== "GM") return;
+  if (!runtime.inOwlbear) { localStorage.setItem(`${SETTINGS_KEY}:local`, JSON.stringify(runtime.settings)); return; }
+  if (runtime.role !== "GM") return;
   await OBR.scene.setMetadata({ [SETTINGS_KEY]: runtime.settings });
 }
 
@@ -3481,8 +3784,8 @@ async function resolveCombatAction() {
     if (actionType === "ability" && Number(turnEntry.abilitiesUsed) > 0) throw new Error("A ficha permite usar apenas uma Habilidade situacional por turno.");
     const selectedSpell = actor.sheet.spells?.[Number(document.querySelector("#combat-spell")?.value)];
     const selectedAbility = actor.sheet.abilities?.[Number(document.querySelector("#combat-ability")?.value)];
-    if (actionType === "ability" && (!selectedAbility || selectedAbility.type !== "Ativa" || selectedAbility.owned === false)) throw new Error("Escolha uma Habilidade ativa adquirida.");
-    if (actionType === "spell" && !selectedSpell) throw new Error("Cadastre e escolha um Feitiço antes de usá-lo.");
+    if (actionType === "ability" && (!selectedAbility || selectedAbility.type !== "Ativa" || selectedAbility.owned === false || !situationalActionMatchesRace(selectedAbility, actor.sheet.race))) throw new Error("Escolha uma Habilidade ativa adquirida disponível para a raça da ficha.");
+    if (actionType === "spell" && !selectedSpell) throw new Error(`Cadastre e escolha um ${spellLabel()} antes de usá-lo.`);
     if (actionType === "enemy-attack" && actor.sheet.actorType !== "enemy") throw new Error("Escolha um inimigo para realizar o ataque.");
     if (actionType === "attack" && (target.sheet.actorType !== "enemy" || target.sheet.resources.VIT === "")) throw new Error("Ataques de Personagem ou NPC exigem um Inimigo com VIT preenchida como alvo.");
     if (actionType === "autodefense" && (actor.sheet.actorType === "enemy" || target.sheet.actorType !== "enemy")) throw new Error("Autodefesa exige um Personagem ou NPC e um Inimigo como alvo.");
@@ -3495,7 +3798,7 @@ async function resolveCombatAction() {
     }
     let costs = [];
     if (["attack", "autodefense", "help"].includes(actionType)) costs = configuredActionCost(actor, actionType);
-    else if (actionType === "ability") costs = [{ resource: selectedAbility.resource || "EXE", amount: selectedAbility.resourceCost || 0 }];
+    else if (actionType === "ability") costs = [{ resource: selectedAbility.resource || "EXE", amount: selectedAbility.resource === "HAB" && selectedAbility.costsHab === false ? 0 : selectedAbility.resourceCost || 0 }];
     else if (actionType === "spell") costs = [
       { resource: "MAL", amount: selectedSpell.mal },
       { resource: "ENE", amount: selectedSpell.ene },
@@ -3847,12 +4150,12 @@ async function resolveAutodefense(actor, target, state) {
   }
   const check = await rollActionCheck(actor, "DES", ms.total, "autodefense");
   const story = document.querySelector("#defense-story")?.value || "Esquiva";
-  combatLog(state, `${actorName(actor)} escolhe ${story} e faz Autodefesa: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}: ${check.success ? "sucesso" : "falha"}.`);
+  combatLog(state, `${actorName(actor)} escolhe ${story} e faz ${actionLabel("autodefense")}: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + DES ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}: ${check.success ? "sucesso" : "falha"}.`);
   if (check.success) {
     actor.sheet.combat.pendingEvasion = Math.max(1, Number(actor.sheet.combat.pendingEvasion) || 0);
     const readyRound = Number(state.round) + (state.order?.[state.currentIndex]?.itemId === actor.item.id ? 1 : 0);
     applyDefenseBonuses(actor, check, state, readyRound);
-    combatLog(state, `${actorName(actor)} preparou uma Autodefesa; o próximo ataque recebido será evitado.`);
+    combatLog(state, `${actorName(actor)} preparou ${actionLabel("autodefense")}; o próximo ataque recebido será evitado.`);
   }
   await saveSheetForItem(actor.item.id, actor.sheet);
 }
@@ -3880,17 +4183,17 @@ function applyDefenseBonuses(actor, check, state, readyRound) {
   if (bonus === "extraAttack") {
     actor.sheet.combat.pendingAttack = Math.max(1, Number(actor.sheet.combat.pendingAttack) || 0);
     actor.sheet.combat.pendingAttackRound = Math.max(Number(actor.sheet.combat.pendingAttackRound) || 0, readyRound);
-    combatLog(state, `Grau ${grade} de Autodefesa: ataque extra no próximo turno.`);
+    combatLog(state, `Grau ${grade} de ${actionLabel("autodefense")}: ataque extra no próximo turno.`);
   } else if (bonus === "tdp") {
     const extra = rollDice(2);
     actor.sheet.combat.bonusTDP = Math.max(Number(actor.sheet.combat.bonusTDP) || 0, extra.total);
-    combatLog(state, `Grau ${grade} de Autodefesa: ${extra.total} TDP temporário (${extra.dice.join("+")}) contra o próximo dano.`);
-    void publishRollToast({ rollType: "test", action: "Bônus de Autodefesa · TDP", ...combatantIdentity(actor), dice: extra.dice, total: extra.total, formula: `Grau ${grade}: 2D6 (${extra.dice.join(" + ")}) = ${extra.total} TDP temporário contra o próximo dano` });
+    combatLog(state, `Grau ${grade} de ${actionLabel("autodefense")}: ${extra.total} TDP temporário (${extra.dice.join("+")}) contra o próximo dano.`);
+    void publishRollToast({ rollType: "test", action: `Bônus de ${actionLabel("autodefense")} · TDP`, ...combatantIdentity(actor), dice: extra.dice, total: extra.total, formula: `Grau ${grade}: 2D6 (${extra.dice.join(" + ")}) = ${extra.total} TDP temporário contra o próximo dano` });
   } else if (bonus === "ddc") {
     actor.sheet.combat.pendingDdc = Math.min(6, (Number(actor.sheet.combat.pendingDdc) || 0) + 1);
-    combatLog(state, `Grau ${grade} de Autodefesa: +1D6 no próximo teste de combate.`);
+    combatLog(state, `Grau ${grade} de ${actionLabel("autodefense")}: +1D6 no próximo teste de combate.`);
   } else {
-    combatLog(state, `Grau ${grade} de Autodefesa alcançado; nenhum bônus automático foi definido para este Grau.`);
+    combatLog(state, `Grau ${grade} de ${actionLabel("autodefense")} alcançado; nenhum bônus automático foi definido para este Grau.`);
   }
 }
 
@@ -3907,7 +4210,7 @@ async function resolvePlayerAttack(actor, target, state) {
     await saveSheetForItem(target.item.id, target.sheet);
   }
   const check = await rollActionCheck(actor, "VIG", finalMS, "attack");
-  combatLog(state, `${actorName(actor)} ataca ${actorName(target)}: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}${msReduction ? ` − redução da arma ${msReduction} = ${finalMS}` : ""}: ${check.success ? "acerto" : "errou"}.`);
+  combatLog(state, `${actorName(actor)} usa ${actionLabel("attack")} contra ${actorName(target)}: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + VIG ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${enemyMSDescription(ms)}${msReduction ? ` − redução da arma ${msReduction} = ${finalMS}` : ""}: ${check.success ? "acerto" : "errou"}.`);
   if (!check.success) return;
   let damage = rollDamageExpression(weapon.damage);
   const modifier = Number(actor.sheet.modifiers?.attack) || 0;
@@ -4028,13 +4331,13 @@ async function resolveAbility(actor, target, ability, state) {
 }
 
 async function resolveSpell(actor, target, spell, state, combatants) {
-  if (!spell) throw new Error("Escolha um Feitiço cadastrado.");
+  if (!spell) throw new Error(`Escolha um ${spellLabel()} cadastrado.`);
   const attribute = ATTRIBUTES.some(([key]) => key === spell.attribute) ? spell.attribute : "COG";
   const usesEnemyMS = target.sheet.actorType === "enemy" && /MS\s*(DO\s*)?INIMIGO/i.test(spell.description || "");
   const ms = usesEnemyMS ? rollEnemyMS(target) : rollMSForAction(null, spell.targetDice);
   const check = await rollActionCheck(actor, attribute, ms.total, modifierForAttribute(attribute));
   const targetDescription = ms.fixed || ms.die ? enemyMSDescription(ms) : `MS aleatória (${ms.dice.dice.join("+")}) = ${ms.total}`;
-  combatLog(state, `${actorName(actor)} conjura ${spell.name || "Feitiço"} (${spell.category}): ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + ${attribute} ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${targetDescription}: ${check.success ? "sucesso" : "falha"}.`);
+  combatLog(state, `${actorName(actor)} usa ${spellLabel().toLowerCase()} ${spell.name || spellLabel()} (${spell.category}): ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + ${attribute} ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total} contra ${targetDescription}: ${check.success ? "sucesso" : "falha"}.`);
   if (!check.success) return;
   const description = `${spell.description || ""} ${spell.damage || ""}`;
   const targets = /todos\s+os\s+alvos|todos\s+os\s+inimigos/i.test(description)
@@ -4049,11 +4352,11 @@ async function resolveSpell(actor, target, spell, state, combatants) {
     const expression = damageExpressionFromText(spell.damage);
     if (expression && affected.sheet.resources.VIT !== "") {
       const damage = rollDamageExpression(expression);
-      const finalDamage = await applyDamageToTarget(affected, damage.total, state, `${spell.name || "Feitiço"} · ${damage.detail}`);
-      combatLog(state, `${actorName(affected)} sofreu ${finalDamage} de dano do feitiço.`);
+      const finalDamage = await applyDamageToTarget(affected, damage.total, state, `${spell.name || spellLabel()} · ${damage.detail}`);
+      combatLog(state, `${actorName(affected)} sofreu ${finalDamage} de dano de ${spellLabel().toLowerCase()}.`);
       await saveSheetForItem(affected.item.id, affected.sheet);
     } else {
-      combatLog(state, `Efeito de ${spell.name || "Feitiço"}: ${spell.description || spell.damage || "sem efeito descrito"}. A descrição foi registrada; não há fórmula automática configurada.`);
+      combatLog(state, `Efeito de ${spell.name || spellLabel()}: ${spell.description || spell.damage || "sem efeito descrito"}. A descrição foi registrada; não há fórmula automática configurada.`);
     }
   }
   await saveSheetForItem(actor.item.id, actor.sheet);
@@ -4067,9 +4370,9 @@ async function resolveHelp(actor, target, state) {
   if (effect === "heal" && target.sheet.resources.VIT === "") throw new Error("Preencha a VIT do aliado para aplicar a cura.");
   const count = Number(document.querySelector("#help-dice")?.value) || 1;
   const msRoll = rollDice(count);
-  void publishRollToast({ rollType: "ms", isTargetRoll: true, action: "MS de Ajuda", ...combatantIdentity(actor), dice: msRoll.dice, total: msRoll.total, formula: `${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}` });
+  void publishRollToast({ rollType: "ms", isTargetRoll: true, action: `MS de ${actionLabel("help")}`, ...combatantIdentity(actor), dice: msRoll.dice, total: msRoll.total, formula: `${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}` });
   const check = await rollActionCheck(actor, "IND", msRoll.total, "help");
-  combatLog(state, `${actor.sheet.name || actor.item.name} tenta Ajuda: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + IND ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total}; Margem de Sucesso (MS) aleatória ${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}: ${check.success ? "sucesso" : "falhou"}.`);
+  combatLog(state, `${actor.sheet.name || actor.item.name} tenta ${actionLabel("help")}: ${check.dice.dice.length}D6 (${check.dice.dice.join("+")}) + IND ${check.attributeValue} + Modificador (MOD) ${check.modifier} = ${check.total}; Margem de Sucesso (MS) aleatória ${count}D6 (${msRoll.dice.join("+")}) = ${msRoll.total}: ${check.success ? "sucesso" : "falhou"}.`);
   if (!check.success) return;
   if (effect === "heal") {
     const healing = rollDice(1);
@@ -4115,7 +4418,7 @@ async function performRoll(actionIndex) {
   const action = ACTIONS[actionIndex];
   if (!action) return;
   const modifier = Number(runtime.sheet.modifiers?.[action.key]) || 0;
-  await performConfiguredTest({ name: action.name, diceCount: 2, attribute: action.attribute, modifier, key: action.key });
+  await performConfiguredTest({ name: actionLabel(action.key), diceCount: 2, attribute: action.attribute, modifier, key: action.key });
 }
 
 async function performCustomRoll() {
@@ -4250,6 +4553,8 @@ async function setupOwlbear() {
   runtime.rollToastMode = query.get("mode") === "roll-toast";
   if (!OBR.isAvailable) {
     runtime.startupStep = "abrindo a prévia local";
+    try { runtime.settings = normalizeSettings(JSON.parse(localStorage.getItem(`${SETTINGS_KEY}:local`) || "{}")); } catch { runtime.settings = normalizeSettings(); }
+    runtime.navigationPage = runtime.settings.activeAdventureId ? "" : runtime.settings.activeScenarioId ? "adventures" : "scenarios";
     readLocalViewPreferences("local");
     runtime.record = readLocalRecord();
     runtime.sheet = normalizeSheet(runtime.record?.sheet || blankSheet());
@@ -4323,10 +4628,26 @@ async function setupOwlbear() {
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
   const hasLegacyCharacterSheets = runtime.items.some((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.sheet && !item.metadata[META_KEY].sheetsByScenario);
   const hasLegacyCombatData = Boolean(sceneMetadata?.[COMBAT_KEY] && !sceneMetadata[COMBAT_KEY].scenarioStates);
+  const hasExistingCampaignData = runtime.items.some((item) => item.layer === "CHARACTER" && (item.metadata?.[META_KEY]?.sheet || item.metadata?.[META_KEY]?.sheetsByScenario)) || Boolean(sceneMetadata?.[COMBAT_KEY]);
+  let settingsNeedsMigration = false;
   if (!runtime.settings.activeScenarioId && runtime.role === "GM" && (hasLegacyCharacterSheets || hasLegacyCombatData)) {
     runtime.settings.activeScenarioId = "pernopola";
-    await saveSettings();
+    settingsNeedsMigration = true;
   }
+  if (runtime.role === "GM" && hasExistingCampaignData && !runtime.settings.adventures.length) {
+    runtime.settings.adventures = [
+      { id: "adventure-convocacao", scenarioId: "pernopola", name: "Convocação de Outro Mundo", logo: "./scenarios/adventures/convocacao-de-outro-mundo.svg" },
+      { id: "adventure-ilha-nokma", scenarioId: "nokma", name: "Ilha de Nokmä", logo: "./scenarios/adventures/ilha-de-nokma.svg" },
+    ];
+    runtime.settings.lastAdventureByScenario = { ...runtime.settings.lastAdventureByScenario, pernopola: "adventure-convocacao", nokma: "adventure-ilha-nokma" };
+    settingsNeedsMigration = true;
+  }
+  if (runtime.role === "GM" && runtime.settings.activeScenarioId && !runtime.settings.activeAdventureId) {
+    runtime.settings.activeAdventureId = runtime.settings.lastAdventureByScenario[runtime.settings.activeScenarioId] || "";
+    settingsNeedsMigration = true;
+  }
+  runtime.navigationPage = runtime.settings.activeAdventureId ? "" : runtime.settings.activeScenarioId ? "adventures" : "scenarios";
+  if (settingsNeedsMigration) await saveSettings();
   const scenarioCombat = readScenarioCombatState(sceneMetadata?.[COMBAT_KEY]);
   runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...scenarioCombat });
   if (runtime.role === "GM" && (runtime.combatState.historyRolloverPending || (scenarioCombat?.history || []).length !== runtime.combatState.history.length)) {
@@ -4470,11 +4791,14 @@ let startupFinished = false;
 
 async function handleSceneMetadataChange(metadata) {
   const previousScenarioId = runtime.settings.activeScenarioId;
+  const previousAdventureId = runtime.settings.activeAdventureId;
   const nextSettings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
   const scenarioChanged = previousScenarioId !== nextSettings.activeScenarioId;
-  if (scenarioChanged && runtime.dirty) await flushPendingSave();
+  const adventureChanged = previousAdventureId !== nextSettings.activeAdventureId;
+  if ((scenarioChanged || adventureChanged) && runtime.dirty) await flushPendingSave();
   runtime.settings = nextSettings;
-  if (scenarioChanged || metadata?.[COMBAT_KEY]) {
+  runtime.navigationPage = runtime.settings.activeAdventureId ? "" : runtime.settings.activeScenarioId ? "adventures" : "scenarios";
+  if (scenarioChanged || adventureChanged || metadata?.[COMBAT_KEY]) {
     runtime.combatState = normalizeCombatState({
       round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null,
       ...readScenarioCombatState(metadata?.[COMBAT_KEY]),
@@ -4484,7 +4808,7 @@ async function handleSceneMetadataChange(metadata) {
       await persistCombatState(runtime.combatState);
     }
   }
-  if (scenarioChanged) {
+  if (scenarioChanged || adventureChanged) {
     runtime.combatActorId = "";
     runtime.combatTargetId = "";
     runtime.combatParticipantIds = [];

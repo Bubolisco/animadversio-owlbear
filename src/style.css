@@ -27,6 +27,9 @@ button { cursor: pointer; }
 .icon-button:hover { border-color: #705b40; background: #30271e; }
 .card-window-tools { justify-content: flex-end; padding: 8px 0; }
 .brand, .card-header { display: flex; align-items: center; gap: 12px; }
+.system-brand-button { border: 0; padding: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.system-brand-button > span:last-child { display: grid; gap: 3px; }
+.system-brand-title { color: #f5eee6; font: 600 24px/1.1 "Literata", Georgia, serif; letter-spacing: .02em; }
 .system-logo-frame { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; overflow: hidden; padding: 3px; border: 1px solid #d4c8b6; border-radius: 10px; background: #eee9df; }
 .system-logo { display: block; width: 100%; height: 100%; object-fit: contain; }
 .card-logo-frame { width: 36px; height: 36px; border-radius: 8px; }
@@ -599,10 +602,31 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .scenario-choice .scenario-status { margin: 9px 0 0; color: #c8a77d; font-size: 12px; font-weight: 700; }
 .scenario-choice.is-development { border-style: dashed; background: #1d1a19; }
 .scenario-choice .button { align-self: flex-start; }
+.scenario-choice { min-height: 205px; }
+.scenario-card-heading { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.scenario-card-heading > div { min-width: 0; }
+.scenario-logo { width: 74px; height: 74px; flex: 0 0 74px; object-fit: contain; border: 1px solid var(--line); border-radius: 13px; padding: 7px; background: #171514; }
+.scenario-logo:not([src]), .scenario-logo[src=""] { visibility: hidden; }
+.adventure-logo { width: 82px; height: 82px; flex-basis: 82px; }
+.scenario-create-panel, .scenario-template-editor { margin-top: 14px; padding: 15px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.scenario-create-panel > summary, .scenario-template-editor > summary { color: var(--gold); cursor: pointer; font-weight: 700; }
+.scenario-create-form { display: grid; gap: 12px; margin-top: 14px; }
+.scenario-create-form textarea { min-height: 72px; }
+.scenario-template-editor { margin-bottom: 14px; }
+.template-editor-section { display: grid; gap: 12px; margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--line); }
+.template-editor-section h3 { margin: 0; color: #f0e7dc; font-size: 15px; }
+.template-label-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.template-weapon-entry { margin-top: 10px; }
+.template-weapon-entry > .text-button { margin-top: 7px; }
+.scenario-action-import { display: flex; align-items: end; gap: 10px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.scenario-action-import .field { flex: 1; min-width: 0; }
+.scenario-picker > .system-brand-button { margin: 0 0 16px 4px; }
+.scenario-picker-header > .text-button { justify-self: start; margin: 0; }
 .scenario-cancel { display: block; margin: 16px auto 0; }
 
 @media (max-width: 540px) {
   .identity-grid, .attribute-grid, .resource-grid, .action-cost-grid { grid-template-columns: 1fr; }
+  .scenario-action-import { align-items: stretch; flex-direction: column; }
   .field.wide { grid-column: auto; }
   .sheet-section-heading { align-items: flex-start; flex-direction: column; }
   .sheet-section-heading h2 { font-size: 21px; }
@@ -612,4 +636,6 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .scenario-choice-list { grid-template-columns: 1fr; }
   .scenario-picker-header h2 { font-size: 22px; }
   .scenario-context { align-items: flex-start; flex-direction: column; }
+  .template-label-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .system-brand-title { font-size: 19px; }
 }

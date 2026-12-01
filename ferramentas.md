@@ -1,10 +1,10 @@
 # Ferramentas, funções e regras da extensão
 
 **Projeto:** Animadversio – Apoio de Mesa para Owlbear Rodeo  
-**Versão documentada:** 0.5.15  
+**Versão documentada:** 0.5.17  
 **Revisão estática:** 01/12/2026
 
-Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise foi estática: não consultei bases de vulnerabilidades em tempo real, não instalei dependências e não validei fluxos dentro de uma sala Owlbear. As permissões efetivas da plataforma e a sincronização entre vários clientes precisam de verificação prática antes de uma publicação.
+Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise original foi estática. Esta atualização documenta cenários, aventuras e personalização dos modelos de ficha; os fluxos de interface precisam de validação dentro de uma sala Owlbear antes da publicação.
 
 ## Visão geral
 
@@ -12,8 +12,10 @@ A extensão roda como uma aplicação web dentro do Owlbear Rodeo e usa o SDK of
 
 ### Onde os dados ficam
 
-- **Ficha:** metadados do token de personagem na cena, incluindo atributos, recursos, condições, inventário, equipamento, feitiços, habilidades, permissões de edição e campos visíveis na carta. Cada token mantém fichas separadas em `sheetsByScenario`; a ficha antiga é reconhecida como Pernopóla.
-- **Combate e histórico:** metadados compartilhados da cena, organizados em `scenarioStates` por cenário. Iniciativa, turno, MS, rolagem personalizada, registro curto e histórico de um cenário não são carregados nos outros.
+- **Ficha:** metadados do token de personagem na cena, incluindo atributos, recursos, condições, inventário, equipamento, feitiços, habilidades, permissões de edição e campos visíveis na carta. Cada token mantém fichas separadas em `sheetsByScenario`, usando o cenário e a aventura ativos. Dados antigos sem aventura são migrados para a aventura em andamento.
+- **Combate e histórico:** metadados compartilhados da cena, organizados por cenário e aventura. Iniciativa, turno, MS, rolagem personalizada, registro curto e histórico de uma aventura não são carregados nos outros.
+- **Modelos do cenário:** metadados da cena em `scenarioTemplates`, compartilhados entre as aventuras daquele cenário. Incluem nomes personalizados, custos comuns por arquétipo, seis a nove ações situacionais e catálogo geral de armamentos.
+- **Aventuras e cenários personalizados:** metadados da cena em `adventures` e `customScenarios`. Não são um catálogo global: mesas novas criam suas próprias campanhas. As duas aventuras que já existiam são migradas apenas nas mesas que já guardavam dados da campanha.
 - **Preferências locais:** `localStorage` do navegador para tamanho da janela, escala de fonte, seções ocultas/recolhidas e intervalo entre rolagens daquele navegador.
 - **Avisos de rolagem:** mensagens no canal de broadcast da extensão, que são mostradas em avisos temporários para a mesa.
 
@@ -21,13 +23,13 @@ Ocultar um campo da carta ou usar o ícone de olho é uma preferência de aprese
 
 ## Cenários
 
-Ao iniciar uma mesa sem cenário registrado, o Mestre escolhe qual cenário será usado; os demais participantes aguardam essa escolha. A seleção fica salva nos metadados da cena e vale para todos na mesa. O Mestre pode trocar o cenário pelo botão no cabeçalho da extensão. Cada cenário jogável usa uma ficha e um estado de combate/histórico próprios.
+Ao iniciar uma mesa sem cenário registrado, o Mestre escolhe o cenário; depois escolhe uma aventura existente ou cria uma nova. Os demais participantes aguardam as escolhas do Mestre. O logo e o nome Animadversio voltam à tela inicial de cenários. Cada aventura usa um conjunto próprio de fichas, combate e histórico. O modelo e as personalizações pertencem ao cenário, compartilhados entre suas aventuras na mesa.
 
-- **Pernopóla — Convocação de Outro Mundo:** cenário da campanha existente. Sugestões de raça: Cerrenos (Humanos), Pozuns (Antropozoomórficos), Rafin's (Elfos solares), Mavin's (Elfos lunares), Yázarus (Vampiros) e Diminus (Halfling). Arquétipos: Combatente, Alquimista, Elementarista, Guardiã(o), Tríade e Artífice.
-- **Cenário Personalizado — Ilha de Nokmä:** ficha com Humanos, Combatente, Socorrista, Explorador, Estrategista, Agente e Bastião. Inclui também o campo de identidade “Essência”, conforme a ficha enviada. Raça e arquétipo são sugestões editáveis, para permitir nomes próprios da mesa.
+- **Pernopóla:** sugere Cerrenos (Humanos), Pozuns (Antropozoomórficos), Rafin's (Elfos solares), Mavin's (Elfos lunares), Yázarus (Vampiros) e Diminus (Halfling); arquétipos Combatente, Alquimista, Elementarista, Guardiã(o), Tríade e Artífice. Convocação de Outro Mundo é uma aventura da mesa pessoal e usa o modelo deste cenário.
+- **Cenário Personalizado:** cenário inicial da campanha Ilha de Nokmä. Sugere Humanos, Combatente, Socorrista, Explorador, Estrategista, Agente e Bastião; inclui o campo de identidade “Essência”. A aventura Ilha de Nokmä é pessoal da mesa e utiliza este modelo de ficha.
 - **CyberKan** e **Neras:** aparecem como “Em desenvolvimento” e não podem ser selecionados para criar fichas ou iniciar combate nesta versão. Suas listas de identidade estão registradas para a implementação futura.
 
-Esta entrega separa a campanha atual e o cenário personalizado sem alterar ainda o conjunto compartilhado de regras: nomes de recursos como MAL/ENE/SAN, ações situacionais, armamentos, custos e seus efeitos ainda seguem a configuração atual da extensão. A personalização dessas regras é uma etapa posterior.
+O Mestre pode criar cenários e aventuras, enviar uma logo para cada um, editar nomes de recursos e ações, alterar a categoria exibida para Feitiço/Poder/Magia/Técnica, definir custos de Ataque/Autodefesa/Ajuda por arquétipo e montar um catálogo de armamentos. O modelo do cenário oferece seis espaços de Ações Situacionais, ampliáveis até nove; cada uma aceita nome, descrição, raça permitida, recurso pago e custo. Para um talento racial sem custo de HAB, desligue “Cobra custo de HAB”. A ação configurada pode ser importada para a ficha e aparecer como habilidade ativa no combate; ações com raça indicada só ficam disponíveis para fichas daquela raça. Essas mudanças nos nomes afetam a apresentação; os códigos internos continuam estáveis para não alterar cálculos. Custos configurados no modelo são copiados à ficha quando seu arquétipo é escolhido. Armamentos do catálogo são copiados à ficha escolhida pelo jogador/Mestre.
 
 ## Ferramentas disponíveis
 
@@ -234,6 +236,9 @@ As classificações abaixo vêm de busca estática de referências no repositór
 | `public/conditions/*.svg` | Ícones sincronizados para as condições. |
 | `public/Visivel.svg`, `public/Oculto.svg` | Ícones de visibilidade local. |
 | `public/logo-animadversio.svg` | Logo da aplicação. |
+| `public/scenarios/universes/*.svg` | Logos CyberKan, Neras e Pernopóla exibidas na tela de escolha de cenário. |
+| `public/scenarios/adventures/*.svg` | Logos Ilha de Nokmä e Convocação de Outro Mundo exibidas na escolha de aventuras. |
+| `public/scenarios/logos.json` | Mapa das logos por universo e aventura, usadas na seleção de cenário e aventura. |
 | `public/logo-bubo.svg`, `public/icon.svg` | Sem referência encontrada na versão auditada; candidatos a remoção após confirmação. |
 | `.github/workflows/deploy.yml` | Instala dependências, cria o build e publica o diretório gerado no GitHub Pages. |
 | `package.json` | Dependências e comandos de desenvolvimento/build. |
@@ -317,16 +322,27 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 ### Fichas, componentes e renderização
 
 - `normalizeSettings`: valida o cenário ativo e as permissões de edição compartilhadas configuradas pelo Mestre.
+- `allScenarios`: combina cenários fixos do sistema e cenários personalizados da sala.
 - `getScenario`: encontra a configuração de um cenário pelo identificador.
-- `getScenarioSheet`: localiza a ficha salva para o cenário ativo; fichas antigas sem chave de cenário são interpretadas como Pernopóla.
+- `getAdventure`: encontra a aventura ativa dentro das aventuras compartilhadas na sala.
+- `getScenarioTemplate`: monta os nomes personalizados, custos por arquétipo, seis a nove ações situacionais e catálogo de armamentos do cenário, com valores padrão.
+- `resourceLabel`, `actionLabel`, `spellLabel`, `spellLabelPlural`: obtêm os nomes apresentados ao usuário a partir do modelo do cenário.
+- `scenarioScopeKey`: gera a chave combinada de cenário e aventura usada para separar as fichas e o combate.
+- `getScenarioSheet`: localiza a ficha salva para a aventura ativa; dados antigos de cenário são mantidos ligados à aventura legada.
 - `recordForScenario`: cria a visão do registro do token correspondente ao cenário ativo.
-- `storeScenarioSheet`: grava a ficha daquele cenário sem apagar as fichas que o mesmo token guarda para os demais.
-- `readScenarioCombatState`: lê o histórico e o estado de combate do cenário solicitado; os registros legados pertencem a Pernopóla.
-- `storeScenarioCombatState`: grava o estado por cenário nos metadados da cena.
-- `renderScenarioPicker`: mostra a escolha de cenário ao Mestre e o estado “Em desenvolvimento” para CyberKan e Neras.
+- `storeScenarioSheet`: grava a ficha daquela aventura sem apagar fichas de outras aventuras do mesmo token.
+- `readScenarioCombatState`: lê o combate e histórico da aventura solicitada; o estado legado segue a aventura anterior.
+- `storeScenarioCombatState`: grava o estado de combate e histórico por cenário e aventura nos metadados da cena.
+- `renderScenarioPicker`: mostra a tela inicial de cenários, aventura atual e formulário de cenário personalizado.
+- `renderAdventurePicker`: lista as aventuras do cenário e permite criar uma aventura com logo.
+- `selectAdventure`: ativa e carrega a aventura escolhida.
+- `renderScenarioTemplateEditor`: edita os rótulos, custos por arquétipo e catálogo de armamentos do modelo compartilhado do cenário.
+- `situationalActionMatchesRace`, `availableSituationalActions`: filtra talentos raciais e seleciona as ações situacionais do modelo que podem ser adicionadas à ficha ou usadas no combate.
+- `safeLogoSource`: aceita logos locais da extensão e imagens carregadas como dados rasterizados.
+- `createRecordId`: cria identificadores de cenário e aventura.
 - `renderScenarioDevelopment`: explica que o cenário escolhido ainda não pode ser usado e permite retornar à seleção.
 - `scenarioContextMarkup`: mostra o cenário e aventura ativos no cabeçalho e oferece a troca ao Mestre.
-- `selectScenario`: salva a escolha da mesa, carrega o estado isolado e seleciona a ficha daquele cenário.
+- `selectScenario`: salva o cenário e abre a lista de aventuras sem carregar ainda uma ficha.
 - `identityProfileField`: apresenta sugestões editáveis de raça e arquétipo, sem impedir valores personalizados.
 - `activeRecord`: obtém o vínculo da ficha atualmente selecionada.
 - `canEdit`: verifica se o usuário pode editar a ficha inteira; sem uso encontrado na versão auditada.
