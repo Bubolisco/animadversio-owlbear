@@ -2,7 +2,7 @@ import OBR, { buildImage, buildLine } from "@owlbear-rodeo/sdk";
 import "./style.css";
 
 const EXTENSION_ID = "com.animadversio.owlbear";
-const APP_VERSION = "0.5.14";
+const APP_VERSION = "0.5.15";
 const META_KEY = `${EXTENSION_ID}/character`;
 const COMBAT_KEY = `${EXTENSION_ID}/combat`;
 const LABEL_KEY = `${EXTENSION_ID}/label`;
@@ -187,6 +187,7 @@ const VISIBLE_FIELDS = [
   ["portrait", "Imagem do personagem"],
   ["archetype", "Arquétipo"],
   ["race", "Raça"],
+  ["essence", "Essência"],
   ["level", "Nível"],
   ["HDC", "Habilidade de Combate (HDC)"],
   ["ND", "Nível de Dificuldade (ND)"],
@@ -249,7 +250,45 @@ const EDIT_GROUPS = [
   ["rollModifiers", "Modificador (MOD) de cada rolagem"],
 ];
 
-const DEFAULT_SETTINGS = { playerEditableFields: [] };
+const SCENARIOS = [
+  {
+    id: "pernopola",
+    name: "Pernopóla",
+    adventure: "Convocação de Outro Mundo",
+    status: "playable",
+    raceLabel: "Raça",
+    races: ["Cerrenos (Humanos)", "Pozuns (Antropozoomórficos)", "Rafin's (Elfos solares)", "Mavin's (Elfos lunares)", "Yázarus (Vampiros)", "Diminus (Halfling)"],
+    archetypes: ["Combatente", "Alquimista", "Elementarista", "Guardiã(o)", "Tríade", "Artífice"],
+  },
+  {
+    id: "cyberkan",
+    name: "CyberKan",
+    status: "development",
+    raceLabel: "Essência (Tipo raça)",
+    races: ["Cyber (Cibernético)", "Mortífero (Kisigan)", "Anacrônico (Kronishi)", "Navegante (Koshiban)", "Operador (Nagowä)", "Karmista (Kamatshuran)"],
+    archetypes: ["Fragratä (Flagelador)", "Okawonä (Condutor)", "Sazate (Encouraçado)", "Bawatö (Titeriteiro)", "Wagaje (Corvista)", "Mottogan (Sabotador)", "Kuishinotö (Tradicionalista)", "Suronnä (Renegado)", "Brutaban (Berserk)", "Shifakin (Laminador)", "Ynugan (Inumano)", "Silgnon (Aprimorado)"],
+  },
+  {
+    id: "neras",
+    name: "Neras",
+    status: "development",
+    raceLabel: "Raça",
+    races: ["Humanos"],
+    archetypes: ["Combatente", "Socorrista", "Explorador", "Estrategista", "Agente", "Bastião"],
+  },
+  {
+    id: "nokma",
+    name: "Cenário Personalizado",
+    adventure: "Ilha de Nokmä",
+    status: "playable",
+    raceLabel: "Raça",
+    extraIdentityLabel: "Essência",
+    races: ["Humanos"],
+    archetypes: ["Combatente", "Socorrista", "Explorador", "Estrategista", "Agente", "Bastião"],
+  },
+];
+
+const DEFAULT_SETTINGS = { activeScenarioId: "", playerEditableFields: [] };
 
 const blankSheet = (name = "") => ({
   schemaVersion: 6,
@@ -258,6 +297,7 @@ const blankSheet = (name = "") => ({
   playerName: "",
   archetype: "",
   race: "",
+  essence: "",
   level: "1",
   actorType: "",
   attributes: Object.fromEntries(ATTRIBUTES.map(([key]) => [key, ""])),
@@ -278,7 +318,7 @@ const blankSheet = (name = "") => ({
   conditionPenalties: {},
   resourceCaps: {},
   rewards: Array.from({ length: 6 }, () => ({ name: "", description: "" })),
-  visible: ["name", "playerName", "portrait", "race", "archetype", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"],
+  visible: ["name", "playerName", "portrait", "race", "essence", "archetype", "attributes", "VIT", "SAN", "conditions", "HDC", "ND", "MS", "TDP", "PDM", "level", "rewards"],
 });
 
 let runtime = {
@@ -295,6 +335,7 @@ let runtime = {
   targetDice: "1",
   targetModifier: "0",
   settings: structuredClone(DEFAULT_SETTINGS),
+  scenarioPickerOpen: false,
   popoverId: "",
   menuPopovers: {},
   fontScale: 1,
@@ -908,8 +949,10 @@ function renderLocalViewControls() {
 function renderTokenInfo() {
   const itemId = new URLSearchParams(window.location.search).get("itemId");
   const item = runtime.items.find((candidate) => candidate.id === itemId);
-  const sheet = normalizeSheet(item?.metadata?.[META_KEY]?.sheet || blankSheet(item?.name || ""));
-  const record = item?.metadata?.[META_KEY];
+  const storedRecord = item?.metadata?.[META_KEY];
+  const sheetData = getScenarioSheet(storedRecord);
+  const sheet = normalizeSheet(sheetData || blankSheet(item?.name || ""));
+  const record = recordForScenario(storedRecord);
   if (!item || !record?.sheet) {
     app.innerHTML = `<section class="token-info-card"><strong>${htmlEscape(item?.name || "Token sem ficha")}</strong><p>Este token ainda não tem uma ficha Animadversio vinculada.</p></section>`;
     return;
@@ -921,7 +964,8 @@ function renderTokenInfo() {
     fields.push(`<div><span>${label}</span><strong>${htmlEscape(value)}</strong></div>`);
   };
   fields.push(`<div><span>Tipo</span><strong>${htmlEscape(actorTypeLabel(sheet.actorType))}</strong></div>`);
-  add("race", "Raça", sheet.race, "identity");
+  add("race", `${getScenario()?.raceLabel || "Raça"}`, sheet.race, "identity");
+  if (getScenario()?.extraIdentityLabel) add("essence", getScenario().extraIdentityLabel, sheet.essence, "identity");
   add("archetype", "Arquétipo", sheet.archetype, "identity");
   add("level", "Nível", sheet.level, "identity");
   add("VIT", "VIT", sheet.resources?.VIT, "resources");
@@ -1360,7 +1404,58 @@ function bindQuickSearch(sheet, record, item, cardMode = false) {
 
 function normalizeSettings(settings = {}) {
   const fields = Array.isArray(settings.playerEditableFields) ? settings.playerEditableFields : [];
-  return { playerEditableFields: [...new Set(fields.filter((field) => EDIT_GROUPS.some(([key]) => key === field)))] };
+  const scenarioId = SCENARIOS.some(({ id }) => id === settings.activeScenarioId) ? settings.activeScenarioId : "";
+  return {
+    activeScenarioId: scenarioId,
+    playerEditableFields: [...new Set(fields.filter((field) => EDIT_GROUPS.some(([key]) => key === field)))],
+  };
+}
+
+function getScenario(scenarioId = runtime.settings.activeScenarioId) {
+  return SCENARIOS.find((scenario) => scenario.id === scenarioId) || null;
+}
+
+function getScenarioSheet(record, scenarioId = runtime.settings.activeScenarioId) {
+  if (!record || !scenarioId) return null;
+  const storedSheets = record.sheetsByScenario;
+  if (storedSheets && typeof storedSheets === "object" && storedSheets[scenarioId]) return storedSheets[scenarioId];
+  if (!record.sheet) return null;
+  const legacyScenarioId = record.scenarioId || "pernopola";
+  return legacyScenarioId === scenarioId ? record.sheet : null;
+}
+
+function recordForScenario(record, scenarioId = runtime.settings.activeScenarioId) {
+  const sheet = getScenarioSheet(record, scenarioId);
+  return sheet ? { ...record, sheet, scenarioId, hasScenarioSheet: true } : null;
+}
+
+function storeScenarioSheet(record, sheet, scenarioId = runtime.settings.activeScenarioId) {
+  const sheetsByScenario = { ...(record?.sheetsByScenario || {}) };
+  if (record?.sheet) {
+    const legacyScenarioId = record.scenarioId || "pernopola";
+    if (!sheetsByScenario[legacyScenarioId]) sheetsByScenario[legacyScenarioId] = structuredClone(record.sheet);
+  }
+  sheetsByScenario[scenarioId] = structuredClone(sheet);
+  return {
+    ...(record || {}),
+    scenarioId,
+    sheetsByScenario,
+    sheet: structuredClone(sheet),
+  };
+}
+
+function readScenarioCombatState(stored, scenarioId = runtime.settings.activeScenarioId) {
+  if (stored?.scenarioStates && typeof stored.scenarioStates === "object") return stored.scenarioStates[scenarioId] || {};
+  return scenarioId === "pernopola" ? stored || {} : {};
+}
+
+function storeScenarioCombatState(stored, state, scenarioId = runtime.settings.activeScenarioId) {
+  const scenarioStates = { ...(stored?.scenarioStates || {}) };
+  if (!stored?.scenarioStates && stored && typeof stored === "object" && Object.keys(stored).length) {
+    scenarioStates.pernopola = structuredClone(stored);
+  }
+  scenarioStates[scenarioId] = structuredClone(state);
+  return { schemaVersion: 1, scenarioStates };
 }
 
 function activeRecord() {
@@ -1402,6 +1497,13 @@ function textareaField(label, name, value, options = {}) {
   return `<div class="field ${className}">${fieldTitleMarkup(label, tooltip, example, id)}<textarea id="${id}" data-field="${name}" data-edit-group="${editGroup}" rows="${rows}" ${disabled || !canEditField(editGroup) ? "disabled" : ""} placeholder="${htmlEscape(placeholder)}">${htmlEscape(value)}</textarea></div>`;
 }
 
+function identityProfileField(label, name, value, suggestions = []) {
+  const id = `animadversio-field-${++fieldIdSequence}`;
+  const listId = `${id}-options`;
+  const list = suggestions.length ? `<datalist id="${listId}">${suggestions.map((suggestion) => `<option value="${htmlEscape(suggestion)}"></option>`).join("")}</datalist>` : "";
+  return `<div class="field">${fieldTitleMarkup(label, `Opções sugeridas para ${getScenario()?.name || "o cenário"}. O campo continua editável para permitir variações da mesa.`, "Escolha uma sugestão ou digite outra opção.", id)}<input id="${id}" data-field="${name}" data-edit-group="identity" type="text" list="${list ? listId : ""}" value="${htmlEscape(value)}" ${!canEditField("identity") ? "disabled" : ""} />${list}</div>`;
+}
+
 function playerOptions(record) {
   const people = [
     { id: runtime.playerId, name: `${runtime.playerName} (você)` },
@@ -1436,9 +1538,11 @@ function sheetTitle(type) {
 }
 
 function getCombatants() {
+  const scenarioId = runtime.settings.activeScenarioId;
+  if (!scenarioId || getScenario(scenarioId)?.status !== "playable") return [];
   return runtime.items
-    .filter((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.sheet)
-    .map((item) => ({ item, record: item.metadata[META_KEY], sheet: normalizeSheet(item.metadata[META_KEY].sheet) }));
+    .filter((item) => item.layer === "CHARACTER" && getScenarioSheet(item.metadata?.[META_KEY], scenarioId))
+    .map((item) => ({ item, record: recordForScenario(item.metadata[META_KEY], scenarioId), sheet: normalizeSheet(getScenarioSheet(item.metadata[META_KEY], scenarioId)) }));
 }
 
 function parseWeapons(value) {
@@ -1692,6 +1796,7 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
   const archetype = show("archetype") ? sheet.archetype : "";
   const playerName = show("playerName") ? sheet.playerName || record?.ownerName || (sheet.actorType === "enemy" ? "Mestre" : "") : "";
   const race = show("race") ? sheet.race : "";
+  const essence = show("essence") ? sheet.essence : "";
   const portrait = show("portrait") ? sheet.portrait || item?.image?.url || "./Animadversio.webp" : "./Animadversio.webp";
   const highlightStats = [
     ["VIT", "VIT", "Vitalidade", sheet.resources?.VIT],
@@ -1709,7 +1814,7 @@ function cardMarkup(sheet, record, item, visibleOnly = true) {
     }).join("")}</div>`
     : "";
   const conditionMarkup = sheet.conditions?.length && show("conditions") ? `<div class="card-condition-icons" aria-label="Condições ativas">${sheet.conditions.filter((condition) => CONDITION_ICON_FILES[condition]).map((condition) => `<img src="./conditions/${encodeURIComponent(CONDITION_ICON_FILES[condition])}?v=${APP_VERSION}" alt="${htmlEscape(condition)}" title="${htmlEscape(`${condition}: ${CONDITION_EXPLANATIONS[condition] || "Condição ativa"}`)}" />`).join("")}</div>` : "";
-  const secondaryIdentity = [race, archetype].filter(Boolean).join(" · ");
+  const secondaryIdentity = [race, essence, archetype].filter(Boolean).join(" · ");
   const identityContent = `<div class="card-topline"><header class="card-header"><div class="card-portrait-frame"><img src="${htmlEscape(portrait)}" alt="Imagem de ${htmlEscape(displayName)}" /></div><div class="card-identification-lines"><p class="card-name-row"><strong>${htmlEscape(displayName)}</strong>${playerName ? `<span>— ${htmlEscape(playerName)}</span>` : ""}</p><p class="card-meta-row">${htmlEscape(secondaryIdentity || actorTypeLabel(sheet.actorType))}</p></div></header>${conditionMarkup}</div>`;
   return `${cardSection("identity", "Identificação", identityContent)}${highlightMarkup ? cardSection("combat", "Destaques de combate", highlightMarkup) : ""}${getCardStats(sheet, visibleOnly)}<footer>Resumo público da ficha</footer>`;
 }
@@ -1718,12 +1823,14 @@ function renderCard() {
   const params = new URLSearchParams(window.location.search);
   const itemId = params.get("itemId");
   const item = runtime.items.find((candidate) => candidate.id === itemId);
-  const record = item?.metadata?.[META_KEY];
-  if (!record?.sheet) {
+  const storedRecord = item?.metadata?.[META_KEY];
+  const sheetData = getScenarioSheet(storedRecord);
+  const record = recordForScenario(storedRecord);
+  if (!sheetData || !record?.sheet) {
     app.innerHTML = `<section class="card-empty"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><h1>Personagem sem ficha vinculada</h1><p>Vincule uma ficha Animadversio a este personagem pelo painel da extensão.</p></section>`;
     return;
   }
-  const sheet = normalizeSheet(record.sheet);
+  const sheet = normalizeSheet(sheetData);
   app.innerHTML = `<div class="card-window-tools"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div>${renderQuickSearch(sheet, record, item, true)}<article class="character-card">${cardMarkup(sheet, record, item, true)}</article>`;
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
   document.querySelectorAll("[data-font-step]").forEach((button) => button.addEventListener("click", () => {
@@ -1734,6 +1841,77 @@ function renderCard() {
   document.querySelectorAll("[data-window-size]").forEach((button) => button.addEventListener("click", () => { void resizeExtensionWindow(button.dataset.windowSize); }));
   bindLocalViewControls();
   bindQuickSearch(sheet, record, item, true);
+}
+
+function renderScenarioPicker() {
+  const canChoose = !runtime.inOwlbear || runtime.role === "GM";
+  const cards = SCENARIOS.map((scenario) => {
+    const inDevelopment = scenario.status !== "playable";
+    const details = inDevelopment
+      ? `<p class="scenario-status">Em desenvolvimento</p>`
+      : `<p class="scenario-adventure">Aventura: ${htmlEscape(scenario.adventure)}</p><p class="scenario-details"><strong>Raças:</strong> ${htmlEscape(scenario.races.join(" · "))}</p><p class="scenario-details"><strong>Arquétipos:</strong> ${htmlEscape(scenario.archetypes.join(" · "))}</p>`;
+    const action = inDevelopment
+      ? `<button class="button secondary" disabled>Em desenvolvimento</button>`
+      : `<button class="button primary" data-scenario-select="${scenario.id}" ${canChoose ? "" : "disabled"}>${scenario.id === "nokma" ? "Usar cenário" : "Escolher cenário"}</button>`;
+    return `<article class="scenario-choice ${inDevelopment ? "is-development" : ""}"><div><span class="section-kicker">${inDevelopment ? "DISPONIBILIDADE" : "CENÁRIO"}</span><h2>${htmlEscape(scenario.name)}</h2>${details}</div>${action}</article>`;
+  }).join("");
+  app.innerHTML = `<main class="scenario-picker"><header class="scenario-picker-header"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><span class="section-kicker">ESCOLHA DO CENÁRIO</span><h2>Qual história vamos jogar?</h2><p>O cenário escolhido define as opções de raça e arquétipo da ficha. As fichas e o histórico de cada cenário ficam separados nesta mesa.</p></header><div class="scenario-choice-list">${cards}</div>${runtime.settings.activeScenarioId ? `<button class="text-button scenario-cancel" id="cancel-scenario-picker">Voltar para ${htmlEscape(getScenario()?.name || "o cenário atual")}</button>` : canChoose ? "" : `<p class="readonly-note">Aguardando o Mestre escolher o cenário desta mesa.</p>`}</main>`;
+  document.querySelectorAll("[data-scenario-select]").forEach((button) => button.addEventListener("click", () => { void selectScenario(button.dataset.scenarioSelect); }));
+  document.querySelector("#cancel-scenario-picker")?.addEventListener("click", () => {
+    runtime.scenarioPickerOpen = false;
+    render();
+  });
+}
+
+function renderScenarioDevelopment() {
+  const scenario = getScenario();
+  app.innerHTML = `<main class="scenario-picker"><header class="scenario-picker-header"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><span class="section-kicker">${htmlEscape(scenario?.name || "Cenário")}</span><h2>Em desenvolvimento</h2><p>Este cenário ainda não está disponível para criar fichas ou iniciar combates.</p></header>${runtime.role === "GM" || !runtime.inOwlbear ? `<button class="button secondary" id="change-scenario">Escolher outro cenário</button>` : `<p class="readonly-note">Aguardando o Mestre escolher um cenário disponível.</p>`}</main>`;
+  document.querySelector("#change-scenario")?.addEventListener("click", () => {
+    runtime.scenarioPickerOpen = true;
+    render();
+  });
+}
+
+function scenarioContextMarkup() {
+  const scenario = getScenario();
+  if (!scenario) return "";
+  const canChoose = !runtime.inOwlbear || runtime.role === "GM";
+  return `<div class="scenario-context"><div><span class="section-kicker">CENÁRIO ATIVO</span><strong>${htmlEscape(scenario.name)}${scenario.adventure ? ` · ${htmlEscape(scenario.adventure)}` : ""}</strong></div>${canChoose ? `<button class="text-button" id="change-scenario">Trocar cenário</button>` : ""}</div>`;
+}
+
+async function selectScenario(scenarioId) {
+  const scenario = getScenario(scenarioId);
+  if (!scenario || scenario.status !== "playable" || (runtime.inOwlbear && runtime.role !== "GM")) return;
+  await flushPendingSave();
+  runtime.settings.activeScenarioId = scenarioId;
+  runtime.scenarioPickerOpen = false;
+  runtime.combatActorId = "";
+  runtime.combatTargetId = "";
+  runtime.combatParticipantIds = [];
+  const sceneMetadata = runtime.inOwlbear ? await OBR.scene.getMetadata() : {};
+  runtime.combatState = normalizeCombatState({
+    round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null,
+    ...readScenarioCombatState(sceneMetadata?.[COMBAT_KEY], scenarioId),
+  });
+  await saveSettings();
+  if (!runtime.inOwlbear) {
+    let localRecord = runtime.record || readLocalRecord();
+    if (localRecord?.sheet && !localRecord.sheetsByScenario && !localRecord.scenarioId) {
+      localRecord = { ...localRecord, scenarioId: "pernopola", sheetsByScenario: { ["pernopola"]: structuredClone(localRecord.sheet) } };
+    }
+    const localSheet = getScenarioSheet(localRecord, scenarioId);
+    if (localSheet) {
+      runtime.record = recordForScenario(localRecord, scenarioId);
+      runtime.sheet = normalizeSheet(localSheet);
+    } else {
+      const draft = normalizeSheet(blankSheet());
+      runtime.record = localRecord?.sheet ? { ...storeScenarioSheet(localRecord, draft, scenarioId), linked: false } : null;
+      runtime.sheet = draft;
+    }
+  }
+  const selected = runtime.items.find((item) => item.id === runtime.selectedItemId && item.layer === "CHARACTER");
+  if (selected && runtime.inOwlbear && !runtime.cardMode && !runtime.tokenInfoMode) await activateCharacter(selected);
+  render();
 }
 
 function render() {
@@ -1747,6 +1925,14 @@ function render() {
     renderCard();
     return;
   }
+  if (runtime.scenarioPickerOpen || !runtime.settings.activeScenarioId) {
+    renderScenarioPicker();
+    return;
+  }
+  if (getScenario()?.status !== "playable") {
+    renderScenarioDevelopment();
+    return;
+  }
 
   const record = activeRecord();
   const characters = runtime.items.filter((item) => item.layer === "CHARACTER");
@@ -1754,7 +1940,7 @@ function render() {
   const activeName = selected?.name || runtime.sheet.name || "Nenhum personagem selecionado";
   const actorType = runtime.sheet.actorType;
   const isEnemy = actorType === "enemy";
-  const hasLinkedSheet = Boolean(selected?.metadata?.[META_KEY]?.sheet);
+  const hasLinkedSheet = Boolean(getScenarioSheet(selected?.metadata?.[META_KEY]));
   const canLinkSelected = Boolean(runtime.inOwlbear && selected && actorType && (runtime.role === "GM" || hasLinkedSheet));
   const combatants = getCombatants();
   const initiativeActorId = runtime.combatState.order?.[runtime.combatState.currentIndex]?.itemId;
@@ -1811,6 +1997,7 @@ function render() {
   const highlightSection = `<div class="sheet-section-heading"><div><span class="section-kicker">CONSULTA RÁPIDA</span><div class="section-title-line"><h2>Destaques da ficha</h2>${helpIconButton("Destaques da ficha", "Use estes campos para consultar e ajustar rapidamente os valores mais acessados durante o jogo. Os valores máximos derivados continuam limitados pelos atributos.", "Exemplo: altere VIT após receber dano; o máximo permitido segue o VIG da ficha.")}</div></div></div><div class="sheet-highlight-grid ${isEnemy ? "enemy-highlight-grid" : ""}">${highlightFields}</div>`;
   const enemyCombatProfile = isEnemy ? renderEnemyCombatEditor(runtime.sheet, record) : "";
   const visibilityFields = VISIBLE_FIELDS.filter(([key]) => {
+    if (key === "essence" && !getScenario()?.extraIdentityLabel) return false;
     if (isEnemy && ["SAN", "PDM", "attributes", "mania", "phobia", "trauma", "EXE", "ENE", "MOB", "FOR", "MAL", "HAB"].includes(key)) return false;
     if (!isEnemy && key === "ND") return false;
     return true;
@@ -1831,6 +2018,7 @@ function render() {
   app.innerHTML = `
     <div class="shell">
       <header class="topbar"><div class="brand"><div class="system-logo-frame"><img class="system-logo" src="./logo-animadversio.svg" alt="Logo de Animadversio" /></div><div><p class="eyebrow">SISTEMA DE RPG</p><h1>Animadversio</h1></div></div><div class="topbar-tools">${runtime.inOwlbear ? `<button class="button secondary inspect-token-button" id="activate-token-inspector">Examinar token (1 s)</button>` : ""}<div class="window-controls" aria-label="Tamanho da janela e do texto"><button class="icon-button" data-font-step="-1" title="Diminuir texto">A−</button><button class="icon-button" data-font-step="1" title="Aumentar texto">A+</button><button class="icon-button" data-window-size="smaller" title="Diminuir janela">−</button><button class="icon-button" data-window-size="larger" title="Aumentar janela">+</button><button class="icon-button" data-window-size="maximize" title="Ampliar janela">□</button></div><div class="profile-pill">${status}</div></div></header>
+      ${scenarioContextMarkup()}
       <div class="tabs" role="tablist"><button class="tab ${runtime.openTab === "sheet" ? "active" : ""}" data-tab="sheet">Ficha</button><button class="tab ${runtime.openTab === "inventory" ? "active" : ""}" data-tab="inventory">Inventário</button><button class="tab ${runtime.openTab === "rolls" ? "active" : ""}" data-tab="rolls">Rolagens</button><button class="tab ${runtime.openTab === "combat" ? "active" : ""}" data-tab="combat">Combate</button><button class="tab ${runtime.openTab === "history" ? "active" : ""}" data-tab="history">Histórico</button><button class="tab ${runtime.openTab === "card" ? "active" : ""}" data-tab="card">Carta</button></div>
       ${renderQuickSearch(runtime.sheet, record, selected, false)}
       ${runtime.notice ? `<p class="notice">${htmlEscape(runtime.notice)}</p>` : ""}
@@ -1847,8 +2035,9 @@ function render() {
          <div class="form-grid identity-grid">
           ${inputField("Nome", "name", runtime.sheet.name, { className: "wide", editGroup: "identity", tooltip: "Nome usado para identificar a personagem, NPC ou inimigo nos painéis, na carta e na cena.", example: "Exemplo: Durin – Arthur é o nome exibido junto ao jogador responsável." })}
           ${!isEnemy ? inputField("Jogador(a)", "playerName", runtime.sheet.playerName, { editGroup: "identity", tooltip: "Nome de quem controla esta ficha. Para atribuir permissões, o Mestre também vincula a ficha a um jogador.", example: "Exemplo: SrBubolisco controla a ficha de Durin – Arthur." }) : ""}
-          ${inputField("Arquétipo", "archetype", runtime.sheet.archetype, { editGroup: "identity", tooltip: "Arquétipo ou papel do personagem; aparece na identificação da carta.", example: "Exemplo: Guardião, Elementarista ou outro Arquétipo da campanha." })}
-          ${inputField("Raça", "race", runtime.sheet.race, { editGroup: "identity", tooltip: "Raça da ficha. Pode influenciar recursos e características conforme as regras da campanha.", example: "Exemplo: a raça pode determinar o valor inicial de ENE e outros traços." })}
+          ${identityProfileField("Arquétipo", "archetype", runtime.sheet.archetype, getScenario()?.archetypes || [])}
+          ${identityProfileField(getScenario()?.raceLabel || "Raça", "race", runtime.sheet.race, getScenario()?.races || [])}
+          ${getScenario()?.extraIdentityLabel ? identityProfileField(getScenario().extraIdentityLabel, "essence", runtime.sheet.essence, []) : ""}
         </div>
         <div class="portrait-editor"><img class="portrait-preview" src="${htmlEscape(runtime.sheet.portrait || selected?.image?.url || "./Animadversio.webp")}" alt="Prévia do retrato" /><div class="portrait-editor-fields"><div class="field">${fieldTitleMarkup("Imagem do cabeçalho", "Envie uma imagem para o retrato ou reutilize a imagem do token selecionado.", "Exemplo: escolha uma imagem JPG, PNG ou WebP, ou use a imagem do token.", "portrait-upload")}<input id="portrait-upload" type="file" accept="image/*" ${canEditField("identity", record) ? "" : "disabled"} /></div><div class="inline-actions"><button class="button secondary" id="use-token-image" ${selected?.image?.url && canEditField("identity", record) ? "" : "disabled"}>Usar imagem do token</button><button class="text-button" id="clear-portrait" ${canEditField("identity", record) ? "" : "disabled"}>Remover imagem</button></div></div></div>
         ${highlightSection}
@@ -1945,7 +2134,7 @@ function render() {
         <p class="subtle">Selecione um personagem na cena e use o botão “Criar/vincular ficha”. Depois, o menu do próprio personagem abre esta carta durante o jogo.</p>
         <div class="card-preview"><article class="character-card">${cardMarkup(runtime.sheet, record, selected, true)}</article></div>
       </section>
-      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v0.5.14</footer>
+      <footer class="footer-note">Animadversio · Criação de SrBubolisco · v${APP_VERSION}</footer>
     </div>`;
 
   document.documentElement.style.setProperty("--ui-scale", String(runtime.fontScale));
@@ -2036,6 +2225,11 @@ async function portraitDataUrl(file) {
 }
 
 function bindEvents() {
+  document.querySelector("#change-scenario")?.addEventListener("click", async () => {
+    await flushPendingSave();
+    runtime.scenarioPickerOpen = true;
+    render();
+  });
   document.querySelectorAll("[data-help-open]").forEach((button) => button.addEventListener("click", (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -2609,18 +2803,14 @@ async function resizeExtensionWindow(mode) {
 
 async function saveCurrentRecord() {
   if (!runtime.inOwlbear || !runtime.selectedItemId || (!runtime.record?.linked && !runtime.record?.ownerPlayerId)) {
-    runtime.record = { ...(runtime.record || {}), sheet: structuredClone(runtime.sheet) };
+    runtime.record = { ...storeScenarioSheet(runtime.record, normalizeSheet(runtime.sheet)), linked: Boolean(runtime.record?.linked) };
     localStorage.setItem(LOCAL_KEY, JSON.stringify(runtime.record));
     return;
   }
   const selected = runtime.items.find((item) => item.id === runtime.selectedItemId);
   if (!selected) return;
   const sheet = normalizeSheet(runtime.sheet);
-  const record = {
-    ...(selected.metadata?.[META_KEY] || {}),
-    ...(runtime.record || {}),
-    sheet: structuredClone(sheet),
-  };
+  const record = storeScenarioSheet(selected.metadata?.[META_KEY] || runtime.record, sheet);
   await OBR.scene.items.updateItems([selected], (items) => {
     for (const item of items) {
       item.metadata = item.metadata || {};
@@ -2636,7 +2826,7 @@ async function saveSheetForItem(itemId, sourceSheet, recordPatch = {}) {
   const selected = runtime.items.find((item) => item.id === itemId);
   if (!selected || !runtime.inOwlbear) return;
   const sheet = normalizeSheet(sourceSheet);
-  const record = { ...(selected.metadata?.[META_KEY] || {}), ...recordPatch, linked: true, sheet: structuredClone(sheet) };
+  const record = storeScenarioSheet({ ...(selected.metadata?.[META_KEY] || {}), ...recordPatch, linked: true }, sheet);
   await OBR.scene.items.updateItems([selected], (items) => {
     for (const item of items) {
       item.metadata = item.metadata || {};
@@ -2745,16 +2935,17 @@ function conditionIconPosition(character, index, total, iconScale, iconGap) {
 
 async function syncConditionIcons(sceneItems, publicBase) {
   if (runtime.role !== "GM" || !runtime.inOwlbear) return;
+  if (!runtime.settings.activeScenarioId) return;
   if (runtime.conditionIconSyncBusy) {
     runtime.conditionIconSyncRequested = true;
     return;
   }
   runtime.conditionIconSyncBusy = true;
   try {
-    const characters = sceneItems.filter((item) => item.layer === "CHARACTER" && item.type === "IMAGE" && item.metadata?.[META_KEY]?.sheet);
+    const characters = sceneItems.filter((item) => item.layer === "CHARACTER" && item.type === "IMAGE" && getScenarioSheet(item.metadata?.[META_KEY]));
     const active = new Map();
     for (const character of characters) {
-      const sheet = normalizeSheet(character.metadata[META_KEY].sheet);
+      const sheet = normalizeSheet(getScenarioSheet(character.metadata[META_KEY]));
       for (const condition of sheet.conditions) {
         if (CONDITION_ICON_FILES[condition]) active.set(`${character.id}:${condition}`, { character, condition });
       }
@@ -2900,9 +3091,11 @@ async function linkSelectedCharacter() {
     render();
     return;
   }
-  if (runtime.role === "GM" && !item.metadata?.[META_KEY]?.sheet) {
+  if (runtime.role === "GM" && !getScenarioSheet(item.metadata?.[META_KEY])) {
     const sheet = normalizeSheet({ ...runtime.sheet, name: runtime.sheet.name || item.name || "" });
-    const record = { linked: true, ownerPlayerId: "", ownerName: "", sheet: structuredClone(sheet) };
+    const previousRecord = item.metadata?.[META_KEY] || {};
+    const record = storeScenarioSheet({ ...previousRecord, linked: true, ownerPlayerId: previousRecord.ownerPlayerId || "", ownerName: previousRecord.ownerName || "" }, sheet);
+    record.linked = true;
     await OBR.scene.items.updateItems([item], (items) => {
       for (const character of items) {
         character.metadata = character.metadata || {};
@@ -2928,16 +3121,17 @@ async function activateCharacter(item, forceLink = false) {
   await flushPendingSave();
   runtime.selectedItemId = item.id;
   const existing = item.metadata?.[META_KEY];
+  const existingScenarioSheet = getScenarioSheet(existing);
   if (existing?.ownerPlayerId && existing.ownerPlayerId !== runtime.playerId && runtime.role !== "GM") {
-    runtime.record = existing;
-    runtime.sheet = normalizeSheet(existing.sheet || blankSheet(item.name));
-    runtime.notice = "Ficha de outro jogador aberta em modo de leitura.";
+    runtime.record = existingScenarioSheet ? recordForScenario(existing) : { ...existing, sheet: blankSheet(item.name), hasScenarioSheet: false };
+    runtime.sheet = normalizeSheet(existingScenarioSheet || blankSheet(item.name));
+    runtime.notice = existingScenarioSheet ? "Ficha de outro jogador aberta em modo de leitura." : "Este token ainda não tem uma ficha neste cenário. O Mestre pode criá-la sem alterar as fichas dos outros cenários.";
     render();
     return;
   }
-  if (existing?.sheet) {
-    runtime.record = existing;
-    runtime.sheet = normalizeSheet(existing.sheet);
+  if (existingScenarioSheet) {
+    runtime.record = recordForScenario(existing);
+    runtime.sheet = normalizeSheet(existingScenarioSheet);
     runtime.notice = "";
     if (runtime.role !== "GM" && !existing.ownerPlayerId && forceLink) {
       runtime.record.ownerPlayerId = runtime.playerId;
@@ -2951,11 +3145,13 @@ async function activateCharacter(item, forceLink = false) {
       await ensureCharacterLabel(item, runtime.sheet);
     }
   } else {
-    runtime.record = null;
-    runtime.sheet = normalizeSheet(draftSheet || blankSheet(item.name || ""));
+    runtime.record = existing ? { ...existing, sheet: blankSheet(item.name || ""), hasScenarioSheet: false } : null;
+    runtime.sheet = normalizeSheet(existing ? blankSheet(item.name || "") : draftSheet || blankSheet(item.name || ""));
     if (!runtime.sheet.name || runtime.sheet.name === previousItemName) runtime.sheet.name = item.name || runtime.sheet.name;
     runtime.sheetSection = "data";
-    runtime.notice = runtime.role === "GM"
+    runtime.notice = existing?.sheet
+      ? `Este token tem uma ficha em outro cenário. Uma ficha de ${getScenario()?.name || "este cenário"} será salva separadamente.`
+      : runtime.role === "GM"
       ? "Escolha o tipo de ficha no início e use Criar/vincular ficha para associá-la a este token."
       : "Este personagem ainda não tem ficha. O Mestre pode selecioná-lo para criar e vincular uma ficha.";
   }
@@ -3029,12 +3225,19 @@ function rollDamageExpression(expression, context = {}) {
 async function readCombatState() {
   if (!runtime.inOwlbear) return runtime.combatState;
   const metadata = await OBR.scene.getMetadata();
-  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...(metadata?.[COMBAT_KEY] || {}) });
+  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...readScenarioCombatState(metadata?.[COMBAT_KEY]) });
   if (runtime.combatState.historyRolloverPending) {
     delete runtime.combatState.historyRolloverPending;
-    await OBR.scene.setMetadata({ [COMBAT_KEY]: runtime.combatState });
+    await persistCombatState(runtime.combatState);
   }
   return runtime.combatState;
+}
+
+async function persistCombatState(state) {
+  if (!runtime.inOwlbear || !runtime.settings.activeScenarioId) return;
+  const metadata = await OBR.scene.getMetadata();
+  const stored = storeScenarioCombatState(metadata?.[COMBAT_KEY], state);
+  await OBR.scene.setMetadata({ [COMBAT_KEY]: stored });
 }
 
 function normalizeCombatState(state) {
@@ -3090,7 +3293,7 @@ function archiveHistoryEntries(state, entries, fallbackDay) {
 
 async function writeCombatState(state) {
   runtime.combatState = state;
-  if (runtime.inOwlbear) await OBR.scene.setMetadata({ [COMBAT_KEY]: state });
+  if (runtime.inOwlbear) await persistCombatState(state);
   render();
 }
 
@@ -4072,6 +4275,7 @@ async function setupOwlbear() {
     return;
   }
   if (runtime.backgroundMode) {
+    runtime.settings = normalizeSettings(await OBR.scene.getMetadata().then((metadata) => metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS));
     OBR.broadcast.onMessage(BROADCAST_CHANNEL, ({ data }) => {
       const roll = acceptIncomingRollToast(data);
       if (roll) void openBackgroundRollToast(roll, publicBase);
@@ -4084,6 +4288,10 @@ async function setupOwlbear() {
       OBR.scene.items.onChange((items) => {
         scheduleConditionIconSync(items, publicBase);
         scheduleCombatLinkSync(items);
+      });
+      OBR.scene.onMetadataChange((metadata) => {
+        runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
+        void OBR.scene.items.getItems().then((items) => syncConditionIcons(items, publicBase));
       });
       try { await syncConditionIcons(await OBR.scene.items.getItems(), publicBase); }
       catch (error) { console.warn("Não foi possível carregar os ícones de condição da cena", error); }
@@ -4113,13 +4321,20 @@ async function setupOwlbear() {
       : ["sheet", "inventory", "rolls", "combat", "history"].includes(requestedTab) ? requestedTab : "sheet";
   const sceneMetadata = await OBR.scene.getMetadata();
   runtime.settings = normalizeSettings(sceneMetadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
-  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...(sceneMetadata?.[COMBAT_KEY] || {}) });
-  if (runtime.role === "GM" && (runtime.combatState.historyRolloverPending || (sceneMetadata?.[COMBAT_KEY]?.history || []).length !== runtime.combatState.history.length)) {
+  const hasLegacyCharacterSheets = runtime.items.some((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.sheet && !item.metadata[META_KEY].sheetsByScenario);
+  const hasLegacyCombatData = Boolean(sceneMetadata?.[COMBAT_KEY] && !sceneMetadata[COMBAT_KEY].scenarioStates);
+  if (!runtime.settings.activeScenarioId && runtime.role === "GM" && (hasLegacyCharacterSheets || hasLegacyCombatData)) {
+    runtime.settings.activeScenarioId = "pernopola";
+    await saveSettings();
+  }
+  const scenarioCombat = readScenarioCombatState(sceneMetadata?.[COMBAT_KEY]);
+  runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...scenarioCombat });
+  if (runtime.role === "GM" && (runtime.combatState.historyRolloverPending || (scenarioCombat?.history || []).length !== runtime.combatState.history.length)) {
     delete runtime.combatState.historyRolloverPending;
-    await OBR.scene.setMetadata({ [COMBAT_KEY]: runtime.combatState });
+    await persistCombatState(runtime.combatState);
   }
 
-  const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId);
+  const owned = runtime.items.find((item) => item.layer === "CHARACTER" && item.metadata?.[META_KEY]?.ownerPlayerId === runtime.playerId && getScenarioSheet(item.metadata[META_KEY]));
   const selection = await OBR.player.getSelection();
   const selected = runtime.items.find((item) => item.id === selection?.[0] && item.layer === "CHARACTER");
   const current = runtime.items.find((item) => item.id === cardId && item.layer === "CHARACTER") || selected || owned;
@@ -4127,8 +4342,9 @@ async function setupOwlbear() {
     runtime.selectedItemId = current.id;
     runtime.combatActorId = requestedAction === "initiative" ? runtime.combatActorId : runtime.combatActorId || current.id;
     if (runtime.cardMode || runtime.tokenInfoMode) {
-      runtime.record = current.metadata?.[META_KEY] || null;
-      runtime.sheet = normalizeSheet(runtime.record?.sheet || blankSheet(current.name || ""));
+      const storedRecord = current.metadata?.[META_KEY] || null;
+      runtime.record = recordForScenario(storedRecord);
+      runtime.sheet = normalizeSheet(getScenarioSheet(storedRecord) || blankSheet(current.name || ""));
     } else {
       await activateCharacter(current);
     }
@@ -4207,20 +4423,23 @@ async function setupOwlbear() {
     if (!runtime.dirty) {
       for (const candidate of items) {
         const linkedRecord = candidate.layer === "CHARACTER" ? candidate.metadata?.[META_KEY] : null;
-        if (!linkedRecord?.sheet || (runtime.role !== "GM" && linkedRecord.ownerPlayerId !== runtime.playerId)) continue;
+        const linkedSheet = getScenarioSheet(linkedRecord);
+        if (!linkedSheet || (runtime.role !== "GM" && linkedRecord.ownerPlayerId !== runtime.playerId)) continue;
         const labelSettings = candidate.metadata?.[LABEL_KEY] || {};
         const scaleChanged = labelSettings.mode !== "manual"
           && Math.abs((Number(candidate.scale?.x) || 1) - (Number(labelSettings.scaleX) || 1)) > 0.001;
         const fontTooSmall = Number(candidate.text?.style?.fontSize) > 0 && Number(candidate.text.style.fontSize) < 18;
         if (scaleChanged || fontTooSmall) {
-          void ensureCharacterLabel(candidate, normalizeSheet(linkedRecord.sheet || blankSheet(candidate.name || "")));
+          void ensureCharacterLabel(candidate, normalizeSheet(linkedSheet));
         }
       }
     }
     const item = items.find((candidate) => candidate.id === runtime.selectedItemId);
-    if (item?.metadata?.[META_KEY] && !runtime.dirty) {
-      runtime.record = item.metadata[META_KEY];
-      runtime.sheet = normalizeSheet(runtime.record.sheet || blankSheet());
+    const storedRecord = item?.metadata?.[META_KEY];
+    const scenarioSheet = getScenarioSheet(storedRecord);
+    if (scenarioSheet && !runtime.dirty) {
+      runtime.record = recordForScenario(storedRecord);
+      runtime.sheet = normalizeSheet(scenarioSheet);
       render();
     }
   });
@@ -4232,17 +4451,7 @@ async function setupOwlbear() {
     runtime.players = nextPlayers;
     if (runtime.role === "GM" && !runtime.cardMode && previousRoster !== nextRoster) render();
   });
-  OBR.scene.onMetadataChange((metadata) => {
-    runtime.settings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
-    if (metadata?.[COMBAT_KEY]) {
-      runtime.combatState = normalizeCombatState({ round: 0, currentIndex: 0, order: [], log: [], history: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null, ...metadata[COMBAT_KEY] });
-      if (runtime.role === "GM" && runtime.combatState.historyRolloverPending) {
-        delete runtime.combatState.historyRolloverPending;
-        void OBR.scene.setMetadata({ [COMBAT_KEY]: runtime.combatState });
-      }
-    }
-    render();
-  });
+  OBR.scene.onMetadataChange((metadata) => { void handleSceneMetadataChange(metadata); });
   OBR.broadcast.onMessage(BROADCAST_CHANNEL, ({ data }) => {
     const accepted = acceptIncomingRollToast(data);
     if (!accepted) return;
@@ -4258,6 +4467,32 @@ renderStartupLoading();
 
 let startupStarted = false;
 let startupFinished = false;
+
+async function handleSceneMetadataChange(metadata) {
+  const previousScenarioId = runtime.settings.activeScenarioId;
+  const nextSettings = normalizeSettings(metadata?.[SETTINGS_KEY] || DEFAULT_SETTINGS);
+  const scenarioChanged = previousScenarioId !== nextSettings.activeScenarioId;
+  if (scenarioChanged && runtime.dirty) await flushPendingSave();
+  runtime.settings = nextSettings;
+  if (scenarioChanged || metadata?.[COMBAT_KEY]) {
+    runtime.combatState = normalizeCombatState({
+      round: 0, currentIndex: 0, order: [], log: [], history: [], historyArchives: [], keepDailyHistory: false, msValues: [], msCount: 1, customRollConfig: null,
+      ...readScenarioCombatState(metadata?.[COMBAT_KEY]),
+    });
+    if (runtime.role === "GM" && runtime.combatState.historyRolloverPending) {
+      delete runtime.combatState.historyRolloverPending;
+      await persistCombatState(runtime.combatState);
+    }
+  }
+  if (scenarioChanged) {
+    runtime.combatActorId = "";
+    runtime.combatTargetId = "";
+    runtime.combatParticipantIds = [];
+    const selected = runtime.items.find((item) => item.id === runtime.selectedItemId && item.layer === "CHARACTER");
+    if (selected && !runtime.cardMode && !runtime.tokenInfoMode) await activateCharacter(selected);
+  }
+  render();
+}
 
 async function startExtension() {
   startupStarted = true;

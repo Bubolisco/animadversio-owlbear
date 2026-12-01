@@ -1,8 +1,8 @@
 # Ferramentas, funções e regras da extensão
 
 **Projeto:** Animadversio – Apoio de Mesa para Owlbear Rodeo  
-**Versão conferida:** 0.5.14  
-**Auditoria estática:** 29/11/2026
+**Versão documentada:** 0.5.15  
+**Revisão estática:** 01/12/2026
 
 Este documento descreve o comportamento encontrado no código-fonte nesta data. Ele registra tanto as regras implementadas quanto diferenças entre o que a interface explica e o que o código executa. A análise foi estática: não consultei bases de vulnerabilidades em tempo real, não instalei dependências e não validei fluxos dentro de uma sala Owlbear. As permissões efetivas da plataforma e a sincronização entre vários clientes precisam de verificação prática antes de uma publicação.
 
@@ -12,12 +12,22 @@ A extensão roda como uma aplicação web dentro do Owlbear Rodeo e usa o SDK of
 
 ### Onde os dados ficam
 
-- **Ficha:** metadados do token de personagem na cena, incluindo atributos, recursos, condições, inventário, equipamento, feitiços, habilidades, permissões de edição e campos visíveis na carta.
-- **Combate e histórico:** metadados compartilhados da cena. Incluem iniciativa, turno atual, Margens de Sucesso (MS), rolagem personalizada, registro de combate e histórico.
+- **Ficha:** metadados do token de personagem na cena, incluindo atributos, recursos, condições, inventário, equipamento, feitiços, habilidades, permissões de edição e campos visíveis na carta. Cada token mantém fichas separadas em `sheetsByScenario`; a ficha antiga é reconhecida como Pernopóla.
+- **Combate e histórico:** metadados compartilhados da cena, organizados em `scenarioStates` por cenário. Iniciativa, turno, MS, rolagem personalizada, registro curto e histórico de um cenário não são carregados nos outros.
 - **Preferências locais:** `localStorage` do navegador para tamanho da janela, escala de fonte, seções ocultas/recolhidas e intervalo entre rolagens daquele navegador.
 - **Avisos de rolagem:** mensagens no canal de broadcast da extensão, que são mostradas em avisos temporários para a mesa.
 
 Ocultar um campo da carta ou usar o ícone de olho é uma preferência de apresentação. A ficha inteira continua nos metadados compartilhados do token. Isso não protege informação secreta contra outros participantes que consigam consultar os dados da cena.
+
+## Cenários
+
+Ao iniciar uma mesa sem cenário registrado, o Mestre escolhe qual cenário será usado; os demais participantes aguardam essa escolha. A seleção fica salva nos metadados da cena e vale para todos na mesa. O Mestre pode trocar o cenário pelo botão no cabeçalho da extensão. Cada cenário jogável usa uma ficha e um estado de combate/histórico próprios.
+
+- **Pernopóla — Convocação de Outro Mundo:** cenário da campanha existente. Sugestões de raça: Cerrenos (Humanos), Pozuns (Antropozoomórficos), Rafin's (Elfos solares), Mavin's (Elfos lunares), Yázarus (Vampiros) e Diminus (Halfling). Arquétipos: Combatente, Alquimista, Elementarista, Guardiã(o), Tríade e Artífice.
+- **Cenário Personalizado — Ilha de Nokmä:** ficha com Humanos, Combatente, Socorrista, Explorador, Estrategista, Agente e Bastião. Inclui também o campo de identidade “Essência”, conforme a ficha enviada. Raça e arquétipo são sugestões editáveis, para permitir nomes próprios da mesa.
+- **CyberKan** e **Neras:** aparecem como “Em desenvolvimento” e não podem ser selecionados para criar fichas ou iniciar combate nesta versão. Suas listas de identidade estão registradas para a implementação futura.
+
+Esta entrega separa a campanha atual e o cenário personalizado sem alterar ainda o conjunto compartilhado de regras: nomes de recursos como MAL/ENE/SAN, ações situacionais, armamentos, custos e seus efeitos ainda seguem a configuração atual da extensão. A personalização dessas regras é uma etapa posterior.
 
 ## Ferramentas disponíveis
 
@@ -306,7 +316,18 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 
 ### Fichas, componentes e renderização
 
-- `normalizeSettings`: valida as permissões de edição configuradas pelo Mestre.
+- `normalizeSettings`: valida o cenário ativo e as permissões de edição compartilhadas configuradas pelo Mestre.
+- `getScenario`: encontra a configuração de um cenário pelo identificador.
+- `getScenarioSheet`: localiza a ficha salva para o cenário ativo; fichas antigas sem chave de cenário são interpretadas como Pernopóla.
+- `recordForScenario`: cria a visão do registro do token correspondente ao cenário ativo.
+- `storeScenarioSheet`: grava a ficha daquele cenário sem apagar as fichas que o mesmo token guarda para os demais.
+- `readScenarioCombatState`: lê o histórico e o estado de combate do cenário solicitado; os registros legados pertencem a Pernopóla.
+- `storeScenarioCombatState`: grava o estado por cenário nos metadados da cena.
+- `renderScenarioPicker`: mostra a escolha de cenário ao Mestre e o estado “Em desenvolvimento” para CyberKan e Neras.
+- `renderScenarioDevelopment`: explica que o cenário escolhido ainda não pode ser usado e permite retornar à seleção.
+- `scenarioContextMarkup`: mostra o cenário e aventura ativos no cabeçalho e oferece a troca ao Mestre.
+- `selectScenario`: salva a escolha da mesa, carrega o estado isolado e seleciona a ficha daquele cenário.
+- `identityProfileField`: apresenta sugestões editáveis de raça e arquétipo, sem impedir valores personalizados.
 - `activeRecord`: obtém o vínculo da ficha atualmente selecionada.
 - `canEdit`: verifica se o usuário pode editar a ficha inteira; sem uso encontrado na versão auditada.
 - `canEditField`: verifica se o usuário pode editar um grupo de campos.
@@ -316,7 +337,7 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `normalizePartyPlayers`: padroniza os dados da lista de participantes.
 - `actorTypeLabel`: transforma o tipo interno de ficha em rótulo.
 - `sheetTitle`: devolve o título da ficha conforme o tipo.
-- `getCombatants`: carrega os tokens com fichas válidas para o combate.
+- `getCombatants`: carrega somente os tokens com ficha do cenário ativo.
 - `parseWeapons`: converte armamentos antigos/textuais para a estrutura atual.
 - `parseEnemyAttacks`: converte ataques de inimigos em entradas estruturadas.
 - `renderWeaponOptions`: cria as opções de armamento para a ação selecionada.
@@ -350,12 +371,12 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 
 - `scheduleSave`: agenda salvamento automático após alterações.
 - `flushPendingSave`: conclui qualquer salvamento pendente antes de uma ação.
-- `saveSettings`: grava permissões de edição compartilhadas na cena.
+- `saveSettings`: grava cenário ativo e permissões de edição compartilhadas nos metadados da cena.
 - `applyFontScale`: aplica escala de texto da preferência local.
 - `saveUiPreferences`: grava as preferências visuais locais.
 - `resizeExtensionWindow`: altera as dimensões do popover/janela.
-- `saveCurrentRecord`: grava a ficha atualmente vinculada.
-- `saveSheetForItem`: grava a ficha em um token identificado.
+- `saveCurrentRecord`: grava a ficha do cenário ativo no token ou na prévia local, preservando as fichas dos outros cenários.
+- `saveSheetForItem`: grava a ficha do cenário ativo em um token identificado.
 - `tokenLabelFontSize`: escolhe tamanho do rótulo do token conforme escala.
 - `applyCharacterLabel`: atualiza o texto exibido junto ao token.
 - `syncConditionIcons`: adiciona, posiciona, move e remove os ícones de condições ativas abaixo do rótulo dos tokens.
@@ -374,7 +395,8 @@ Esta lista cobre as funções nomeadas encontradas em `src/main.js`. Funções d
 - `randomD6`: sorteia um dado de seis faces.
 - `rollDice`: rola quantidade de dados e calcula a soma.
 - `rollDamageExpression`: interpreta expressões de dano e rola os dados.
-- `readCombatState`: carrega os metadados atuais do combate.
+- `readCombatState`: carrega os metadados de combate e histórico do cenário ativo.
+- `persistCombatState`: atualiza somente o estado do cenário ativo nos metadados compartilhados.
 - `normalizeCombatState`: normaliza o histórico compartilhado, identifica virada de data, arquiva o dia anterior quando selecionado e aplica o limite de 100 registros ativos quando não selecionado.
 - `historyDayKey`: produz a data para o fuso `America/Sao_Paulo`.
 - `archiveHistoryEntries`: agrupa registros por dia no histórico arquivado, que será incluído no TXT exportado.

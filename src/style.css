@@ -580,6 +580,27 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
 .portrait-editor-fields { display: grid; align-content: center; gap: 10px; }
 .help-icon { width: 24px; height: 24px; font-size: 13px; }
 
+.scenario-context { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 8px; padding: 10px 13px; border: 1px solid #594832; border-radius: 11px; background: linear-gradient(110deg, #28221d, #1e1b19); }
+.scenario-context > div { display: grid; gap: 2px; }
+.scenario-context .section-kicker { margin: 0; }
+.scenario-context strong { color: #f0e7dc; font-size: 12px; }
+.scenario-picker { width: min(100%, 900px); margin: 0 auto; padding: clamp(18px, 4vw, 36px); }
+.scenario-picker-header { display: grid; gap: 12px; margin-bottom: 20px; padding: 22px; border: 1px solid #594832; border-radius: 16px; background: radial-gradient(ellipse at top right, #3a2923, #211d1b 66%); }
+.scenario-picker-header .brand { margin-bottom: 8px; }
+.scenario-picker-header > .section-kicker { margin: 0; }
+.scenario-picker-header h2 { margin: 0; color: #f5eee6; font: 600 26px/1.2 "Literata", Georgia, serif; }
+.scenario-picker-header > p { max-width: 680px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+.scenario-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.scenario-choice { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; gap: 16px; padding: 17px; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
+.scenario-choice h2 { margin: 0 0 7px; color: #f0e7dc; font: 600 19px/1.2 "Literata", Georgia, serif; }
+.scenario-choice .section-kicker { display: block; margin-bottom: 7px; }
+.scenario-choice .scenario-adventure { margin: 0 0 9px; color: var(--gold); font-size: 12px; font-weight: 600; }
+.scenario-choice .scenario-details { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.scenario-choice .scenario-status { margin: 9px 0 0; color: #c8a77d; font-size: 12px; font-weight: 700; }
+.scenario-choice.is-development { border-style: dashed; background: #1d1a19; }
+.scenario-choice .button { align-self: flex-start; }
+.scenario-cancel { display: block; margin: 16px auto 0; }
+
 @media (max-width: 540px) {
   .identity-grid, .attribute-grid, .resource-grid, .action-cost-grid { grid-template-columns: 1fr; }
   .field.wide { grid-column: auto; }
@@ -588,4 +609,7 @@ button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity:
   .section-title-line { gap: 7px; }
   .sheet-type-picker .field { max-width: none; }
   .grade-bonus-editor { padding: 13px; }
+  .scenario-choice-list { grid-template-columns: 1fr; }
+  .scenario-picker-header h2 { font-size: 22px; }
+  .scenario-context { align-items: flex-start; flex-direction: column; }
 }
